@@ -6,6 +6,13 @@ return [
         'value' => true,
         'area' => 'mpc_general',
     ],
+    // Пропуск нарезки (Grabber+Cutter+Render) при сохранении ресурса, если её входы
+    // не менялись с прошлого прогона (отпечаток parsed/<id>.mpcfp). 0 — резать всегда.
+    'mpc_skip_unchanged_cut' => [
+        'xtype' => 'combo-boolean',
+        'value' => '1',
+        'area' => 'mpc_general',
+    ],
     'mpc_log_level' => [
         'xtype' => 'textfield',
         'value' => 'error',

@@ -6,6 +6,7 @@
 
 namespace MpcServices\Plugins;
 
+use MpcServices\Handlers\CutSkipGuard;
 use MpcServices\Handlers\Grabber\LexiconPrefixMatcher;
 use MpcServices\Mpc;
 
@@ -82,10 +83,33 @@ class OnDocFormSave extends PluginHandler
                 ));
             }
 
-            $Mpc->handleFile($fileName);
+            /* Пропуск нарезки (#2611-676): Grabber+Cutter+Render тяжёлые, а при правке
+             * menutitle ничего из их входов не менялось. Режем, как раньше, если нет
+             * сохранённого отпечатка входов, он не совпал, или случай особый: тип
+             * страницы, коллекция типов/контакты, культура перевода. AdminAudit,
+             * сброс parsed и ветки статики/контактов ниже выполняются всегда. */
+            $guard = new CutSkipGuard($this->modx, $Mpc);
+            $canSkip = !$isTypeItself
+                && (int)$resource->get('parent') !== (int)$Mpc->cutter->properties['staticBlocksPageId']
+                && $rid !== (int)$Mpc->grabber->properties['staticBlocksPageId']
+                && $rid !== (int)$Mpc->grabber->properties['contactsPageId']
+                && !$Mpc->grabber->isForeignCulture()
+                && (string)$fileName !== ''
+                && $guard->enabled();
+            $before = $canSkip ? $guard->fingerprint($resource, $typeResource, (string)$fileName) : '';
 
-            if (!$isTypeItself) {
-                $this->manageResourceLexicons($this->scriptProperties['resource'], $Mpc, $config);
+            if ($before !== '' && $guard->isUnchanged($rid, $before)) {
+                $guard->logSkip($rid, (string)$fileName);
+            } else {
+                $result = $Mpc->handleFile($fileName);
+
+                if (!$isTypeItself) {
+                    $this->manageResourceLexicons($this->scriptProperties['resource'], $Mpc, $config);
+                }
+                // Отпечаток — ПОСЛЕ прогона: он сам правит тип, словари и чанки.
+                if ($canSkip && !empty($result['success'])) {
+                    $guard->store($rid, $guard->fingerprint($resource, $typeResource, (string)$fileName));
+                }
             }
         }
         if ($this->scriptProperties['id'] === $Mpc->grabber->properties['staticBlocksPageId']) {

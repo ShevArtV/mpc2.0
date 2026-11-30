@@ -2,6 +2,8 @@
 
 $_lang['setting_mpc_debug'] = 'Enable logging (mxLogger)?';
 $_lang['setting_mpc_debug_desc'] = 'Operational/debug records are written to mxLogger (if installed). Default: Yes.';
+$_lang['setting_mpc_skip_unchanged_cut'] = 'Skip cutting when data is unchanged?';
+$_lang['setting_mpc_skip_unchanged_cut_desc'] = 'On resource save the cut (Grabber/Cutter/Render) is skipped if the type HTML file, section configs, dictionaries and settings are unchanged since the last run. The fingerprint is stored in parsed/<id>.mpcfp. Default: Yes; No - cut on every save.';
 $_lang['setting_mpc_log_level'] = 'Minimum log level';
 $_lang['setting_mpc_log_level_desc'] = 'Records below this level are dropped: debug, info, warning, error. Default: error. Requires mxLogger.';
 $_lang['setting_mpc_base_section_name'] = 'Name of the base section';
