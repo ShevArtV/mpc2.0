@@ -2,6 +2,8 @@
 
 $_lang['setting_mpc_debug'] = 'Включить логирование (mxLogger)?';
 $_lang['setting_mpc_debug_desc'] = 'Операционные/отладочные записи пишутся в mxLogger (если установлен). По умолчанию: Да.';
+$_lang['setting_mpc_skip_unchanged_cut'] = 'Пропускать нарезку при неизменённых данных?';
+$_lang['setting_mpc_skip_unchanged_cut_desc'] = 'При сохранении ресурса нарезка (Grabber/Cutter/Render) пропускается, если HTML-файл типа, конфиги секций, словари и настройки не менялись с прошлого прогона. Отпечаток лежит в parsed/<id>.mpcfp. По умолчанию: Да; Нет — резать при каждом сохранении.';
 $_lang['setting_mpc_log_level'] = 'Минимальный уровень логирования';
 $_lang['setting_mpc_log_level_desc'] = 'Записи ниже уровня не пишутся: debug, info, warning, error. По умолчанию: error. Требует mxLogger.';
 $_lang['setting_mpc_base_section_name'] = 'Имя базовой секции';
