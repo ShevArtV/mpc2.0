@@ -206,7 +206,7 @@ class MediaLibrary
         return true;
     }
 
-    private static function finfoMime(string $tmp): string
+    public static function finfoMime(string $tmp): string
     {
         if (!function_exists('finfo_open')) {
             return '';
