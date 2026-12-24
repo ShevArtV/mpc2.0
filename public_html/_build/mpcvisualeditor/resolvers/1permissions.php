@@ -68,6 +68,10 @@ if ($templateId) {
                 $grant[] = $name;
             }
             if ($permission) {
+                if ($permission->get('description') === $name) { // подпись прежних версий
+                    $permission->set('description', $description);
+                    $permission->save();
+                }
                 continue;
             }
             $permission = $modx->newObject('modAccessPermission');

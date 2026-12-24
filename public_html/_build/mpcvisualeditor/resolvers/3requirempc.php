@@ -19,13 +19,12 @@ $modx =& $transport->xpdo;
 $required = '2.6.11';
 
 $q = $modx->newQuery('transport.modTransportPackage');
-$q->where(array('package_name' => 'migxpageconfigurator', 'installed:IS NOT' => null));
+$q->where(array('signature:LIKE' => 'migxpageconfigurator-%', 'installed:IS NOT' => null));
 $q->sortby('installed', 'DESC');
 $q->limit(1);
 $package = $modx->getObject('transport.modTransportPackage', $q);
-$installed = $package ? implode('.', array(
-    (int)$package->get('version_major'), (int)$package->get('version_minor'), (int)$package->get('version_patch'),
-)) : '';
+// Версию берём из подписи: отдельные поля версии заполнены не у каждого способа установки.
+$installed = $package && preg_match('/-(\d+\.\d+\.\d+)/', $package->get('signature'), $m) ? $m[1] : '';
 
 if ($installed === '' || version_compare($installed, $required, '<')) {
     $modx->log(
