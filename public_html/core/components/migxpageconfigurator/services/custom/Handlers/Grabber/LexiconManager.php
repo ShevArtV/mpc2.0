@@ -720,7 +720,10 @@ class LexiconManager
 
     public function createLexicons(array $allLexicons, bool $overwrite = true): void
     {
-        $basePathToLexiconFile = $this->properties['basePathToLexiconFile'];
+        $basePathToLexiconFile = (string)($this->properties['basePathToLexiconFile'] ?? '');
+        if ($basePathToLexiconFile === '') {
+            return; // словари выключены (mpc_use_lexicons) — писать некуда
+        }
         // basePathToLexiconFile — всегда каталог ОДНОГО языка, поэтому язык и
         // корень словаря берутся из самого пути.
         $lang  = basename(rtrim($basePathToLexiconFile, '/'));
