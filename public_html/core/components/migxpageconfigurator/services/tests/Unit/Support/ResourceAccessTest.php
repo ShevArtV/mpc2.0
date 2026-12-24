@@ -80,10 +80,14 @@ class ResourceAccessTest extends TestCase
         $this->assertTrue($a->canRead(7));
     }
 
-    public function testNoDocumentPermissionInPageContext(): void
+    /** Право менеджера, как в ядре: группе в контексте страницы хватает политики на ресурс. */
+    public function testDocumentPermissionIsCheckedInManager(): void
     {
-        $a = $this->access(['mgr' => ['save'], 'shop' => ['save']], ['mgr']);
-        $this->assertFalse($a->canSave(7));
+        $policies = ['mgr' => ['save'], 'shop' => ['save']];
+        $this->assertTrue($this->access($policies, ['mgr'])->canSave(7));
+        $this->assertTrue($this->access($policies, ['mgr', 'shop'])->canSave(7));
+        $this->assertFalse($this->access($policies, ['shop'])->canSave(7));
+        $this->assertFalse($this->access($policies, [])->canSave(7));
     }
 
     public function testPolicyRequiredInBothContexts(): void

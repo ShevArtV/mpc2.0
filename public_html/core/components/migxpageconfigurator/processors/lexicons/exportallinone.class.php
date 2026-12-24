@@ -240,7 +240,7 @@ class MigxpageconfiguratorLexiconsExportallinoneProcessor extends modProcessor
 
     private function createRow(array $values, ?\OpenSpout\Common\Entity\Style\Style $style = null): \OpenSpout\Common\Entity\Row
     {
-        return \OpenSpout\Writer\Common\Creator\WriterEntityFactory::createRowFromArray($values, $style);
+        return \MpcServices\Helpers\WorkbookRow::fromValues($values, $style);
     }
 
     /**

@@ -7,39 +7,39 @@ namespace MpcServices\Handlers;
  *
  * Отрендеренная секция сохраняется в файл и проходит через Fenom ещё раз,
  * поэтому подставленное значение не должно стать в нём кодом. До подстановки
- * protect() заменяет значимые для Fenom символы метками (несимволы Unicode
+ * protect() отмечает значимые для Fenom символы метками (несимволы Unicode
  * для внутреннего употребления: в текстах их не бывает), после сборки finalize() возвращает
  * символы в виде, который Fenom не исполняет.
  *
  * Обычные значения (без разметки Fenom) не меняются вовсе. Ключи словарей
  * `{'ключ' | lexicon}` остаются рабочими. Разметка самих шаблонов не
- * затрагивается: метки получают только значения.
+ * затрагивается: метки получают только значения. До вывода метка видна
+ * шаблону: точное сравнение `==` со строкой, где есть `| $ # { =>` или вызов
+ * `имя(`, не сработает — такое поле вносят в `mpc_fenom_allowed_fields`.
  *
  * PURE, без modX.
  */
 class FenomDataGuard
 {
-    /** Метка => исходный текст. */
-    private const MARKS = [
-        "\u{FDD0}" => '{',
-        "\u{FDD1}" => '##',
-        "\u{FDD2}" => '|',
-        "\u{FDD3}" => '\\',
-        "\u{FDD4}" => '$',
-        "\u{FDD5}" => '=>',
-        "\u{FDD6}" => '(',
-    ];
+    /** Скобка значения: стоит вместо `{`, при выводе решаем, безопасна ли она. */
+    private const OPEN = "\u{FDD0}";
 
-    /** Вне тегов Fenom: HTML-сущности, которые браузер раскроет обратно. */
-    private const HTML = ["\u{FDD0}" => '&#123;', "\u{FDD1}" => '&#35;#'] + self::MARKS;
+    /**
+     * Спутник: стоит рядом с символом, значимым для Fenom, сам символ остаётся.
+     * Поэтому split, replace и другие модификаторы шаблона видят исходный текст.
+     */
+    private const MARK = "\u{FDD1}";
 
-    /** В script/style сущности не раскрываются; `{` с пробелом Fenom не разбирает. */
-    private const RAW = ["\u{FDD0}" => '{ ', "\u{FDD1}" => '# #'] + self::MARKS;
-
-    /** Любая метка, побайтно. */
+    /** Любая метка, побайтно (включая метки прежних версий). */
     private const ANY = '/\xEF\xB7[\x90-\x96]/';
 
     private const LEXICON_KEY = '/\{\s*\'[\w.\-:\/]+\'\s*\|\s*lexicon\s*\}/u';
+
+    /** Спутник ставится перед пробелами оператора и перед именем вызова: ` | `, ` => `, `имя(`. */
+    private const OPERATORS = '/[ \t\r\n]{0,8}+(?:\|++|\$|=>|(?<![\w\\\\])(?!\d++\()[\w\\\\]++\()|\A[(>]|=\z/';
+
+    /** Те же символы, записанные в JSON последовательностями: `{ # $ ( = > |` и обратная косая. */
+    private const JSON_ESCAPES = '/(?<!\\\\)((?:\\\\\\\\)*+)\\\\u00(7b|23|24|28|3d|3e|7c|5c)/i';
 
     /** @var array<string,true> поля, где Fenom разрешён настройкой */
     private array $allowed = [];
@@ -66,7 +66,7 @@ class FenomDataGuard
                 continue;
             }
             if (is_array($value)) {
-                $data[$key] = $this->protect($value);
+                $data[$key] = $this->protectKeys($this->protect($value));
             } elseif (is_string($value)) {
                 $data[$key] = $this->protectValue($value);
             }
@@ -90,94 +90,138 @@ class FenomDataGuard
         return $data;
     }
 
+    /** Ключи вложенных массивов тоже приходят из данных: шаблон может вывести их в цикле. */
+    private function protectKeys(array $data): array
+    {
+        $out = [];
+        foreach ($data as $key => $value) {
+            $out[is_string($key) ? $this->protectValue($key) : $key] = $value;
+        }
+        return $out;
+    }
+
     private function protectValue(string $value): string
     {
-        if (strpbrk($value, "{#'\"\$\\") === false && !preg_match(self::ANY, $value)) {
+        if (strpbrk($value, '{#$\\|(=>') === false && !preg_match(self::ANY, $value)) {
             return $value;
         }
-        $value = str_replace(array_keys(self::MARKS), '', $value); // чужих меток в данных быть не может
+        $value = (string)preg_replace(self::ANY, '', $value); // чужих меток в данных быть не может
 
         // JSON: разметкой могут быть только его строки, структура нужна шаблонам.
         if (($value[0] ?? '') === '{' || ($value[0] ?? '') === '[') {
             json_decode($value);
             if (json_last_error() === JSON_ERROR_NONE) {
                 return (string)preg_replace_callback('/"((?:[^"\\\\]|\\\\.)*+)"/s', function ($m) {
-                    return '"' . $this->mark($m[1]) . '"';
+                    return '"' . $this->mark($this->decodeJsonEscapes($m[1])) . '"';
                 }, $value);
             }
         }
-        $value = $this->mark($value);
+        return $this->mark($value);
+    }
 
-        // Обратная косая в конце съела бы закрывающую кавычку литерала шаблона.
-        if (substr($value, -1) === '\\') {
-            $tail  = strlen($value) - strlen(rtrim($value, '\\'));
-            $value = substr($value, 0, -$tail) . str_repeat("\u{FDD3}", $tail);
-        }
-        return $value;
+    /** Разбор JSON в шаблоне вернул бы `\u007b` скобкой уже после расстановки меток. */
+    private function decodeJsonEscapes(string $body): string
+    {
+        return (string)preg_replace_callback(self::JSON_ESCAPES, static function ($m) {
+            $char = chr((int)hexdec($m[2]));
+            return $m[1] . ($char === '\\' ? '\\\\' : $char);
+        }, $body);
     }
 
     private function mark(string $value): string
     {
+        if (preg_match('/\A#[0-9a-fA-F]{3,8}\z/', $value)) {
+            return $value; // цвет: шаблоны сравнивают его со строкой
+        }
         $keep  = [];
         $value = (string)preg_replace_callback(self::LEXICON_KEY, static function ($m) use (&$keep) {
             $token        = "\x02MPCLEX" . count($keep) . "\x03";
             $keep[$token] = $m[0];
             return $token;
         }, $value);
-        $value = str_replace('##', "\u{FDD1}", $value);
-        $value = (string)preg_replace('/\{(?=\S)/', "\u{FDD0}", $value);
-        $value = $this->markOperators($value);
+        $value = (string)preg_replace(self::OPERATORS, self::MARK . '$0', $value);
+        $value = str_replace(['{', '#'], [self::OPEN, self::MARK . '#'], $value);
 
+        // Обратная косая в конце съела бы закрывающую кавычку литерала шаблона,
+        // а `#` сложилась бы в `##` с решёткой самого шаблона.
+        if (in_array(substr($value, -1), ['\\', '#'], true)) {
+            $value .= self::MARK;
+        }
         return $keep ? strtr($value, $keep) : $value;
     }
 
     /**
-     * Шаблон может подставить значение внутрь отложенного тега. Кавычка в
-     * значении закрыла бы там строку, а операторы после неё стали бы кодом.
+     * Метки → символы, которые Fenom выводит текстом.
+     *
+     * Вызывается, когда разметка собрана и отложенные теги `##` уже стали `{`:
+     * только тогда видно, попало ли значение внутрь тега.
      */
-    private function markOperators(string $value): string
-    {
-        if (strpbrk($value, "'\"\$") === false) {
-            return $value;
-        }
-        $value = str_replace('=>', "\u{FDD5}", $value);
-        $value = (string)preg_replace('/\|(?=\s*[A-Za-z_])/', "\u{FDD2}", $value);
-        $value = (string)preg_replace('/\$(?=[A-Za-z_{])/', "\u{FDD4}", $value);
-        return (string)preg_replace('/(?<=[\w\'"\]])(\s*)\(/', "\$1\u{FDD6}", $value);
-    }
-
-    /** Метки → символы, которые Fenom выводит текстом. */
     public static function finalize(string $html): string
     {
         $html = self::decodeEscapedMarks($html);
         if (!preg_match(self::ANY, $html)) {
-            return $html;
+            return strpos($html, '*/') === false ? $html : self::finalizeTags($html);
         }
+        // `#` на краю куска сложилась бы в `##` с соседним куском.
+        $html = (string)preg_replace(
+            ['/\A' . self::MARK . '++#/', '/' . self::MARK . '#(?:' . self::MARK . ')*+\z/'],
+            self::MARK . '&#35;',
+            $html
+        );
         $html = self::finalizeTags($html);
-        $html = (string)preg_replace_callback('#<(script|style)\b[^>]*+>.*?</\1\s*>#is', static function ($m) {
-            return strtr($m[0], self::RAW);
-        }, $html) ?: $html;
+        $html = preg_replace_callback('#<(script|style)\b[^>]*+>.*?</\1\s*>#is', static function ($m) {
+            return self::restore($m[0], '{ ', '# ');
+        }, $html) ?? $html;
 
-        return strtr($html, self::HTML);
+        return self::restore($html);
+    }
+
+    /**
+     * Снимает метки. По умолчанию опасные символы становятся HTML-сущностями,
+     * их раскроет браузер; в script/style сущности не раскрываются, там
+     * достаточно пробела: `{` с пробелом Fenom не разбирает.
+     */
+    private static function restore(string $text, string $brace = '&#123;', string $hash = '&#35;'): string
+    {
+        if (!preg_match(self::ANY, $text)) {
+            return $text;
+        }
+        $marks = '(?:' . self::MARK . ')*+';
+        $text  = (string)preg_replace_callback(
+            '/' . $marks . '#(?:' . self::MARK . '|#)*+/',
+            static function ($m) use ($hash) {
+                $count = substr_count($m[0], '#');
+                return $count > 1 && strpos($m[0], self::MARK) !== false
+                    ? str_repeat($hash, $count - 1) . '#'
+                    : $m[0];
+            },
+            $text
+        );
+        // `{ ` и `{}` Fenom тегами не считает: CSS и код в значениях остаются как были.
+        $text = (string)preg_replace(
+            '/' . self::OPEN . '(?=' . $marks . '(?:\}|[ \t\r\n]++(?!\z)))/',
+            '{',
+            $text
+        );
+        return (string)preg_replace(self::ANY, '', str_replace(self::OPEN, $brace, $text));
     }
 
     /** Шаблон мог пропустить значение через json_encode или urlencode. */
     private static function decodeEscapedMarks(string $html): string
     {
         if (stripos($html, '\ufdd') !== false) {
-            // `{`, `#`, `\` остаются JSON-последовательностями: их раскроет разбор JSON.
-            $html = str_ireplace(
-                ['\ufdd0', '\ufdd1', '\ufdd2', '\ufdd3', '\ufdd4', '\ufdd5', '\ufdd6'],
-                ['\u007b', '\u0023#', '|', '\\\\', '$', '=>', '('],
+            // `{`, `#` и `$` остаются JSON-последовательностями: их раскроет разбор JSON.
+            $html = (string)preg_replace_callback(
+                '/(?<!\\\\)((?:\\\\\\\\)*+)\\\\ufdd([01])([ \t]*+)([#\$]?)/i',
+                static function ($m) {
+                    return $m[1] . ($m[2] === '0' ? '\u007b' : '') . self::MARK . $m[3]
+                        . strtr($m[4], ['#' => '\u0023', '$' => '\u0024']);
+                },
                 $html
             );
         }
         if (stripos($html, '%EF%B7%9') !== false) {
-            $html = str_ireplace(
-                ['%EF%B7%90', '%EF%B7%91', '%EF%B7%92', '%EF%B7%93', '%EF%B7%94', '%EF%B7%95', '%EF%B7%96'],
-                ['%7B', '%23%23', '%7C', '%5C', '%24', '%3D%3E', '%28'],
-                $html
-            );
+            $html = str_ireplace(['%EF%B7%90', '%EF%B7%91'], ['%7B', ''], $html);
         }
         return $html;
     }
@@ -188,18 +232,29 @@ class FenomDataGuard
      */
     private static function finalizeTags(string $html): string
     {
-        $out = '';
-        $pos = 0;
-        $len = strlen($html);
-        while (preg_match('/\{(?=[^\s}])/', $html, $m, PREG_OFFSET_CAPTURE, $pos)) {
+        $out    = '';
+        $pos    = 0;
+        $len    = strlen($html);
+        $ignore = false;
+        // Начало тега — как у самого Fenom: любая `{`, кроме `{}` и `{` с пробелом.
+        while (preg_match('/\{(?=[^ \t\r\n}])/', $html, $m, PREG_OFFSET_CAPTURE, $pos)) {
             $start = $m[0][1];
             $out  .= substr($html, $pos, $start - $pos);
             $pos   = $start + 1;
-            $end   = self::tagEnd($html, $start, $len);
-            $tag   = $end === -1 ? null : self::finalizeTag(substr($html, $start, $end - $start + 1));
+            if ($html[$pos] === '*' && ($end = strpos($html, '*}', $pos)) !== false) {
+                $out .= substr($html, $start, $end + 2 - $start); // комментарий: кавычки в нём ничего не значат
+                $pos  = $end + 2;
+                continue;
+            }
+            $end = self::tagEnd($html, $start, $len);
+            $tag = $end === -1 ? null : substr($html, $start, $end - $start + 1);
+            if ($tag !== null) {
+                $ignore = $ignore ? $tag !== '{/ignore}' : (bool)preg_match('/\A\{ignore\b/', $tag);
+                $tag    = self::finalizeTag($tag, $ignore);
+            }
             if ($tag === null) {
                 // Незакрытую скобку без меток впереди оставляем как есть.
-                $out .= preg_match(self::ANY, $html, $m, 0, $start) ? "\u{FDD0}" : '{';
+                $out .= preg_match(self::ANY, $html, $m, 0, $start) ? self::OPEN : '{';
                 continue;
             }
             $out .= $tag;
@@ -220,21 +275,24 @@ class FenomDataGuard
         return -1;
     }
 
-    /** null — метка стоит вне строкового литерала. */
-    private static function finalizeTag(string $tag): ?string
+    /**
+     * null — метка стоит вне строкового литерала.
+     *
+     * Fenom переносит исходный текст тега в комментарий скомпилированного файла,
+     * поэтому звёздочка с косой чертой в теге недопустима: в литерале заменяем сущностью, иначе
+     * выводим тег текстом. Внутри {ignore} тегов нет, там текст не трогаем.
+     */
+    private static function finalizeTag(string $tag, bool $ignore = false): ?string
     {
-        if (!preg_match(self::ANY, $tag)) {
+        if (!preg_match(self::ANY, $tag) && ($ignore || strpos($tag, '*/') === false)) {
             return $tag;
         }
         $out = '';
         for ($i = 0, $len = strlen($tag); $i < $len; $i++) {
             if ($tag[$i] === "'" || $tag[$i] === '"') {
-                $end   = FenomFormatter::skipString($tag, $i);
-                $marks = ["\u{FDD3}" => '\\\\'] + self::HTML;
-                if ($tag[$i] === '"') {
-                    $marks["\u{FDD4}"] = '\\$'; // в двойных кавычках $ — подстановка
-                }
-                $out .= strtr(substr($tag, $i, $end - $i + 1), $marks);
+                $end  = FenomFormatter::skipString($tag, $i);
+                $lit  = self::finalizeLiteral(substr($tag, $i, $end - $i + 1));
+                $out .= $ignore ? $lit : str_replace('*/', '*&#47;', $lit);
                 $i = $end;
                 continue;
             }
@@ -243,6 +301,18 @@ class FenomDataGuard
             }
             $out .= $tag[$i];
         }
-        return $out;
+        return !$ignore && strpos($out, '*/') !== false ? null : $out;
+    }
+
+    /** Литерал тега: косая и (в двойных кавычках) `$` значения остаются символами. */
+    private static function finalizeLiteral(string $literal): string
+    {
+        $literal = (string)preg_replace_callback('/\\\\++(?=' . self::MARK . ')/', static function ($m) {
+            return $m[0] . $m[0];
+        }, $literal);
+        if ($literal[0] === '"') {
+            $literal = (string)preg_replace('/' . self::MARK . '([ \t\r\n]*+)\$/', self::MARK . '$1\\\\$', $literal);
+        }
+        return self::restore($literal);
     }
 }

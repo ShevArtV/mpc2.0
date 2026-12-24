@@ -33,7 +33,9 @@ if ($config) {
                 // здесь, поэтому ресурсные значения накладываем именно сейчас,
                 // иначе они перетираются статикой из staticBlocksPage.
                 $rid = $modx->resource instanceof \modResource ? (int)$modx->resource->get('id') : 0;
-                return $Mpc->render->fenomGuard->neutralize($Mpc->render->applyResourceCascade($section, $rid));
+                // Сразу после обновления opcache ещё может отдавать прежний класс Render без fenomGuard.
+                $guard = $Mpc->render->fenomGuard ?? new \MpcServices\Handlers\FenomDataGuard((string)$modx->getOption('mpc_fenom_allowed_fields', null, ''));
+                return $guard->neutralize($Mpc->render->applyResourceCascade($section, $rid));
             }
         }
     }

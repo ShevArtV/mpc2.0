@@ -120,7 +120,7 @@ class ExcelFileHandler
 
     private function createRow(array $values): Row
     {
-        return WriterEntityFactory::createRowFromArray($values);
+        return WorkbookRow::fromValues($values);
     }
 
     /** Путь (или его каталог для ещё-не-созданного файла) внутри assets_path. */

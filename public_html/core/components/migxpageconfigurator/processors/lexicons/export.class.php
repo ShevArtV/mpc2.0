@@ -189,7 +189,7 @@ class MigxpageconfiguratorLexiconsExportProcessor extends modProcessor
 
     private function createRow(array $values): \OpenSpout\Common\Entity\Row
     {
-        return \OpenSpout\Writer\Common\Creator\WriterEntityFactory::createRowFromArray($values);
+        return \MpcServices\Helpers\WorkbookRow::fromValues($values);
     }
 
     /** Скрытый служебный лист `__mpc`: карта «вкладка → файл лексикона». */

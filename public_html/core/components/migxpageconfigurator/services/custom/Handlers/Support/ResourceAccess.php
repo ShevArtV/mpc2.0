@@ -7,7 +7,8 @@ namespace MpcServices\Handlers\Support;
  *
  * MODX выбирает правила доступа по ТЕКУЩЕМУ контексту, а процессоры пакета
  * всегда работают в mgr. Поэтому политика ресурса проверяется и в админке, и в
- * контексте самого ресурса, а право сохранять документы — в контексте ресурса.
+ * контексте самого ресурса. Право сохранять документы — действие менеджера: как
+ * и ядро при сохранении ресурса, спрашиваем его в админке.
  */
 class ResourceAccess
 {
@@ -43,7 +44,7 @@ class ResourceAccess
         if ($this->modx->user->get('sudo')) {
             return true;
         }
-        if ($permission !== '' && !$this->inContext($context, function () use ($permission) {
+        if ($permission !== '' && !$this->inContext(self::MANAGER, function () use ($permission) {
             return $this->modx->hasPermission($permission);
         })) {
             return false;

@@ -33,6 +33,7 @@ class WorkbookGuard
     private int $sheets   = 0;
     private int $rows     = 0;
     private int $cells    = 0;
+    private int $text     = 0;
 
     public function __construct(int $maxMb = self::DEFAULT_MAX_MB)
     {
@@ -87,9 +88,12 @@ class WorkbookGuard
             $this->checkEntries($zip);
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $name   = (string)$zip->getNameIndex($i);
-                $stream = substr($name, -1) === '/' ? false : $zip->getStream($name);
-                if ($stream === false) {
+                if (substr($name, -1) === '/') {
                     continue;
+                }
+                $stream = $zip->getStream($name);
+                if ($stream === false) {
+                    $this->fail('файл внутри книги не читается');
                 }
                 try {
                     $this->scan($stream);
@@ -104,79 +108,116 @@ class WorkbookGuard
 
     /**
      * Лист узнаётся по содержимому, а не по имени: путь к нему задаёт сам архив.
+     * Разбирает тот же потоковый парсер, что и библиотека чтения, поэтому
+     * кодировка, сущности и кавычки понимаются одинаково.
      *
      * @param resource $stream
      */
     private function scan($stream): void
     {
-        $tail    = '';
-        $column  = 0;
-        $isSheet = false;
-        while (!feof($stream)) {
-            $chunk = fread($stream, self::CHUNK);
-            if ($chunk === false || $chunk === '') {
-                break;
-            }
-            $this->count(strlen($chunk));
-            $buffer = $tail . $chunk;
-            // Тег может лежать на границе порций: незакрытый хвост — в следующую.
-            $cut = strrpos($buffer, '<');
-            if ($cut === false || strpos($buffer, '>', $cut) !== false) {
-                $cut = strlen($buffer);
-            }
-            $tail = (string)substr($buffer, $cut);
-            if (strlen($tail) > self::CHUNK) {
-                $tail = ''; // двоичные данные: тегов такой длины в листах нет
-            }
-            $column = $this->scanTags(substr($buffer, 0, $cut), $column, $isSheet);
+        $tmp = tmpfile();
+        if ($tmp === false) {
+            $this->fail('нет места для временного файла');
         }
-        $this->cells += $column;
-        $this->checkCounters();
+        $errors = libxml_use_internal_errors(true);
+        $xml    = new \XMLReader();
+        try {
+            $this->copy($stream, $tmp);
+            fflush($tmp);
+            libxml_clear_errors();
+            if ($xml->open(stream_get_meta_data($tmp)['uri'], null, LIBXML_NONET)) {
+                $this->scanNodes($xml);
+                $xml->close();
+            }
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($errors);
+            fclose($tmp);
+        }
     }
 
-    /** @return int последний занятый столбец незаконченной строки */
-    private function scanTags(string $xml, int $column, bool &$isSheet): int
+    private function scanNodes(\XMLReader $xml): void
     {
-        if (strpos($xml, '<!DOCTYPE') !== false || strpos($xml, '<!ENTITY') !== false) {
-            $this->fail('в файле есть описание DTD');
-        }
-        $offset = 0;
-        while (preg_match('/<(?:\w+:)?(worksheet|row|c)(?=[\s>\/])([^>]*+)>/', $xml, $m, PREG_OFFSET_CAPTURE, $offset)) {
-            $offset = $m[0][1] + strlen($m[0][0]);
-            $tag    = $m[1][0];
-            if ($tag === 'worksheet') {
-                $isSheet = true;
-                $this->sheets++;
-            } elseif (!$isSheet) {
-                continue;
-            } elseif ($tag === 'row') {
-                $this->rows++;
-                $this->cells += $column;
-                $column = 0;
+        $default = 0;     // ширина строки по <dimension>
+        $column  = 0;     // последний занятый столбец строки
+        $inRow   = false;
+        while ($xml->read()) {
+            if ($xml->nodeType === \XMLReader::DOC_TYPE) {
+                $this->fail('в файле есть описание DTD');
+            }
+            $name = $xml->localName;
+            if ($xml->nodeType === \XMLReader::END_ELEMENT) {
+                if ($name === 'row') {
+                    $this->cells += $column;
+                    $column = 0;
+                    $inRow  = false;
+                }
+            } elseif ($xml->nodeType === \XMLReader::ELEMENT) {
+                if ($name === 'worksheet') {
+                    $this->sheets++;
+                } elseif ($name === 'dimension') {
+                    $range   = explode(':', (string)$xml->getAttribute('ref'));
+                    $default = isset($range[1]) ? $this->columnOf($range[1]) : 0;
+                } elseif ($name === 'row') {
+                    $this->rows++;
+                    $this->cells += $column;
+                    // Разбор сразу заводит столько ячеек, сколько объявлено.
+                    $spans  = explode(':', (string)$xml->getAttribute('spans'));
+                    $column = isset($spans[1]) ? (int)$spans[1] : $default;
+                    $inRow  = !$xml->isEmptyElement;
+                    $next   = 0;
+                } elseif ($name === 'c' && $inRow) {
+                    $next   = $this->columnOf((string)$xml->getAttribute('r')) ?: $next + 1;
+                    $column = max($column, $next);
+                } elseif ($name === 'c') {
+                    $this->cells++;
+                }
             } else {
-                $column = max($column + 1, $this->columnOf($m[2][0]));
+                continue;
             }
             if ($column > self::MAX_COLUMN) {
                 $this->fail('слишком много столбцов');
             }
             $this->checkCounters();
         }
-        return $column;
+        $this->cells += $column;
+        $this->checkCounters();
+        $this->checkEncoding();
     }
 
-    private function columnOf(string $attributes): int
+    /** Кодировку, которую парсер не знает, проверить нельзя — такую книгу не берём. */
+    private function checkEncoding(): void
     {
-        if (!preg_match('/(?:^|\s)r\s*=\s*["\']([A-Za-z]+)/', $attributes, $m)) {
-            return 0;
+        foreach (libxml_get_errors() as $error) {
+            if (in_array($error->code, [31, 32], true)) { // XML_ERR_UNKNOWN_ENCODING, XML_ERR_UNSUPPORTED_ENCODING
+                $this->fail('неподдерживаемая кодировка');
+            }
         }
-        if (strlen($m[1]) > 3) {
+    }
+
+    /** Номер столбца по адресу ячейки (`B7` → 2), 0 — адреса нет. */
+    private function columnOf(string $address): int
+    {
+        $length = strspn($address, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz');
+        if ($length > 3) {
             return self::MAX_COLUMN + 1;
         }
         $index = 0;
-        foreach (str_split(strtoupper($m[1])) as $letter) {
-            $index = $index * 26 + ord($letter) - 64;
+        for ($i = 0; $i < $length; $i++) {
+            $index = $index * 26 + ord(strtoupper($address[$i])) - 64;
         }
         return $index;
+    }
+
+    /** Общая строка книги повторяется в ячейках сколько угодно раз — считаем прочитанный текст. */
+    public function checkText(array $cells): void
+    {
+        foreach ($cells as $cell) {
+            $this->text += is_string($cell) ? strlen($cell) : 0;
+        }
+        if ($this->text > $this->maxUnpacked) {
+            $this->fail('слишком много текста');
+        }
     }
 
     private function count(int $bytes): void

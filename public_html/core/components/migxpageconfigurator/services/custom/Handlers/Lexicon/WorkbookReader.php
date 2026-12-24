@@ -23,7 +23,7 @@ class WorkbookReader
         $guard->checkFile($path);
         if (!preg_match('/\.zip$/i', $path)) {
             $guard->checkBook($path);
-            return self::readXlsx($path, basename($path), basename($path));
+            return self::readXlsx($path, basename($path), basename($path), $guard);
         }
 
         $zip = new \ZipArchive();
@@ -83,7 +83,7 @@ class WorkbookReader
         $sheets = [];
         foreach ($written as $w) {
             $guard->checkBook($w['path']);
-            foreach (self::readXlsx($w['path'], $w['label'], $w['book']) as $s) {
+            foreach (self::readXlsx($w['path'], $w['label'], $w['book'], $guard) as $s) {
                 $sheets[] = $s;
             }
         }
@@ -91,7 +91,7 @@ class WorkbookReader
     }
 
     /** @return array<int,array{file:string,book:string,sheet:string,headers:array,rows:array}> */
-    public static function readXlsx(string $path, string $fileLabel, string $book): array
+    public static function readXlsx(string $path, string $fileLabel, string $book, ?WorkbookGuard $guard = null): array
     {
         $reader = \OpenSpout\Reader\Common\Creator\ReaderFactory::createFromType('xlsx');
         $reader->open($path);
@@ -102,6 +102,9 @@ class WorkbookReader
             $idx = 0;
             foreach ($sheet->getRowIterator() as $row) {
                 $cells = $row->toArray();
+                if ($guard) {
+                    $guard->checkText($cells);
+                }
                 if ($idx === 0) {
                     $headers = $cells;
                 } else {

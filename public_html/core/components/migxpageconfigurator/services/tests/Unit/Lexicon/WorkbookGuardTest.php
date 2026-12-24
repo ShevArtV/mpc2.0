@@ -4,6 +4,7 @@ namespace MpcTests\Unit\Lexicon;
 
 use MpcServices\Handlers\Lexicon\WorkbookGuard;
 use MpcServices\Handlers\Lexicon\WorkbookReader;
+use MpcServices\Helpers\WorkbookRow;
 use OpenSpout\Writer\Common\Creator\WriterEntityFactory;
 use PHPUnit\Framework\TestCase;
 
@@ -41,13 +42,13 @@ class WorkbookGuardTest extends TestCase
         $path   = $this->dir . 'ok.xlsx';
         $writer = WriterEntityFactory::createXLSXWriter();
         $writer->openToFile($path);
-        $writer->addRow(WriterEntityFactory::createRowFromArray(['key', 'ru']));
-        $writer->addRow(WriterEntityFactory::createRowFromArray(['title', 'Заголовок']));
+        $writer->addRow(WorkbookRow::fromValues(['key', 'ru']));
+        $writer->addRow(WorkbookRow::fromValues(['title', 'Заголовок']));
         $writer->close();
         return $path;
     }
 
-    private function sheet(string $rows): string
+    private static function sheet(string $rows): string
     {
         return '<worksheet xmlns="x"><sheetData>' . $rows . '</sheetData></worksheet>';
     }
@@ -73,15 +74,22 @@ class WorkbookGuardTest extends TestCase
         (new WorkbookGuard(1))->checkBook($this->zip('bad.xlsx', ['any/name.xml' => $body]));
     }
 
-    public function rejected(): array
+    public static function rejected(): array
     {
         return [
             'распаковка'  => [str_repeat('a', 11 * 1048576)],
-            'столбец'     => [$this->sheet('<row r="1"><c r="ZZZZ1"/></row>')],
-            'номер столбца' => [$this->sheet('<row r="1"><c r="XFE1"/></row>')],
-            'пустые ячейки' => [$this->sheet(str_repeat('<row><c r="XFD1"/></row>', 200))],
-            'строки'      => [$this->sheet(str_repeat('<row/>', 300001))],
-            'DTD'         => ['<!DOCTYPE a [<!ENTITY b "c">]>' . $this->sheet('')],
+            'столбец'     => [self::sheet('<row r="1"><c r="ZZZZ1"/></row>')],
+            'номер столбца' => [self::sheet('<row r="1"><c r="XFE1"/></row>')],
+            'пустые ячейки' => [self::sheet(str_repeat('<row><c r="XFD1"/></row>', 200))],
+            'строки'      => [self::sheet(str_repeat('<row/>', 300001))],
+            'знак > в атрибуте' => [self::sheet(str_repeat('<row><c x=">" r="XFD1"/></row>', 200))],
+            'сущность в адресе' => [self::sheet(str_repeat('<row><c r="&#88;FD1"/></row>', 200))],
+            'UTF-16'      => ["\xFF\xFE" . iconv('UTF-8', 'UTF-16LE', self::sheet(str_repeat('<row><c r="XFD1"/></row>', 200)))],
+            'чужая кодировка' => ['<?xml version="1.0" encoding="x-none"?>' . self::sheet('<row/>')],
+            'корень не worksheet' => ['<a>' . str_repeat('<row><c r="XFD1"/></row>', 200) . '</a>'],
+            'ширина строки' => [self::sheet(str_repeat('<row spans="1:16384"/>', 200))],
+            'ширина листа' => ['<worksheet><dimension ref="A1:XFD9"/>' . str_repeat('<row/>', 200) . '</worksheet>'],
+            'DTD'         => ['<!DOCTYPE a [<!ENTITY b "c">]>' . self::sheet('')],
         ];
     }
 
@@ -94,12 +102,46 @@ class WorkbookGuardTest extends TestCase
 
     public function testTemporaryFilesAreRemovedAfterRejection(): void
     {
-        $bad = file_get_contents($this->zip('bad.xlsx', ['s.xml' => $this->sheet('<row><c r="ZZZZ1"/></row>')]));
+        $bad = file_get_contents($this->zip('bad.xlsx', ['s.xml' => self::sheet('<row><c r="ZZZZ1"/></row>')]));
         try {
             WorkbookReader::read($this->zip('all.zip', ['bad.xlsx' => $bad]), $this->dir);
             $this->fail('книга принята');
         } catch (\RuntimeException $e) {
             $this->assertSame([], glob($this->dir . 'x_*'));
         }
+    }
+
+    /** Служебные части книги ячейками листа не считаются. */
+    public function testCalcChainIsNotCountedAsRow(): void
+    {
+        $chain = '<calcChain>' . str_repeat('<c r="A1"/>', 20000) . '</calcChain>';
+        (new WorkbookGuard(1))->checkBook($this->zip('chain.xlsx', ['xl/calcChain.xml' => $chain, 'a.png' => "\x89PNG\0\1"]));
+        $this->addToAssertionCount(1);
+    }
+
+    public function testRepeatedTextIsLimited(): void
+    {
+        $guard = new WorkbookGuard(1);
+        $this->expectException(\RuntimeException::class);
+        for ($i = 0; $i < 20; $i++) {
+            $guard->checkText([str_repeat('a', 1048576), 5, null]);
+        }
+    }
+
+    public function testFormulaLikeTextSurvivesRoundTrip(): void
+    {
+        $values = ['=1+2', '=HYPERLINK("a")', '+7 495', '-5', '@x', '0012', ''];
+        $path   = $this->dir . 'text.xlsx';
+        $writer = WriterEntityFactory::createXLSXWriter();
+        $writer->openToFile($path);
+        $writer->addRow(WorkbookRow::fromValues(['key', 'a', 'b', 'c', 'd', 'e', 'f']));
+        $writer->addRow(WorkbookRow::fromValues($values));
+        $writer->close();
+
+        $zip = new \ZipArchive();
+        $zip->open($path);
+        $this->assertStringNotContainsString('<f>', (string)$zip->getFromName('xl/worksheets/sheet1.xml'));
+        $zip->close();
+        $this->assertSame($values, WorkbookReader::read($path, $this->dir)[0]['rows'][0]);
     }
 }
