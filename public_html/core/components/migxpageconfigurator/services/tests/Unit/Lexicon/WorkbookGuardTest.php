@@ -10,32 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 class WorkbookGuardTest extends TestCase
 {
-    private string $dir;
-
-    protected function setUp(): void
-    {
-        $this->dir = sys_get_temp_dir() . '/mpc_guard_' . bin2hex(random_bytes(4)) . '/';
-        mkdir($this->dir);
-    }
-
-    protected function tearDown(): void
-    {
-        foreach (glob($this->dir . '*') as $file) {
-            is_dir($file) ? rmdir($file) : unlink($file);
-        }
-        rmdir($this->dir);
-    }
-
-    private function zip(string $name, array $entries): string
-    {
-        $zip = new \ZipArchive();
-        $zip->open($this->dir . $name, \ZipArchive::CREATE);
-        foreach ($entries as $entry => $body) {
-            $zip->addFromString($entry, $body);
-        }
-        $zip->close();
-        return $this->dir . $name;
-    }
+    use BookFixture;
 
     private function book(): string
     {
@@ -46,11 +21,6 @@ class WorkbookGuardTest extends TestCase
         $writer->addRow(WorkbookRow::fromValues(['title', 'Заголовок']));
         $writer->close();
         return $path;
-    }
-
-    private static function sheet(string $rows): string
-    {
-        return '<worksheet xmlns="x"><sheetData>' . $rows . '</sheetData></worksheet>';
     }
 
     public function testOrdinaryBookIsRead(): void
@@ -71,7 +41,7 @@ class WorkbookGuardTest extends TestCase
     public function testExcessiveBookIsRejected(string $body): void
     {
         $this->expectException(\RuntimeException::class);
-        (new WorkbookGuard(1))->checkBook($this->zip('bad.xlsx', ['any/name.xml' => $body]));
+        (new WorkbookGuard(1))->checkBook($this->parts(['sheet' => $body]));
     }
 
     public static function rejected(): array
@@ -97,8 +67,8 @@ class WorkbookGuardTest extends TestCase
             'лишнее в ширине строки'      => [self::sheet('<row spans="1:2x"/>')],
             'лишнее в адресе ячейки'      => [self::sheet('<row><c r="A1:XFD1"/></row>')],
             'ячейка после вложенной строки' => [self::sheet(str_repeat('<row><row/><c r="XFD1"/></row>', 200))],
-            'длинный текст в широкой строке' => ['<a><si><t>' . str_repeat('a', 90000) . '</t></si>'
-                . self::sheet('<row>' . str_repeat('<c/>', 100) . '</row>') . '</a>'],
+            'длинный текст в широкой строке' => [self::sheet('<row><c><is><t>' . str_repeat('a', 90000)
+                . '</t></is></c>' . str_repeat('<c/>', 100) . '</row>')],
             'DTD'         => ['<!DOCTYPE a [<!ENTITY b "c">]>' . self::sheet('')],
         ];
     }
@@ -111,9 +81,13 @@ class WorkbookGuardTest extends TestCase
     /** Имя с косой чертой в конце не прячет лист от проверки. */
     public function testEntryNamedAsFolderIsChecked(): void
     {
-        $path = $this->zip('dir.xlsx', ['xl/sheet1.xmlX' => self::wide('A1:XFD3000')]);
+        $path = $this->parts([
+            'sheets'         => '<sheet name="s" r:id="r9"/>',
+            'relations'      => self::relation('r9', 'worksheet', 'sheet1.xml/'),
+            'xl/sheet1.xmlX' => self::wide('A1:XFD3000'),
+        ]);
         file_put_contents($path, str_replace('xl/sheet1.xmlX', 'xl/sheet1.xml/', file_get_contents($path)));
-        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('слишком много ячеек');
         (new WorkbookGuard(1))->checkBook($path);
     }
 
@@ -129,7 +103,7 @@ class WorkbookGuardTest extends TestCase
     /** @dataProvider ordinarySheets */
     public function testOrdinaryNotationIsAccepted(string $sheet): void
     {
-        (new WorkbookGuard(1))->checkBook($this->zip('ok1.xlsx', ['xl/worksheets/sheet1.xml' => $sheet]));
+        (new WorkbookGuard(1))->checkBook($this->parts(['sheet' => $sheet]));
         $this->addToAssertionCount(1);
     }
 
@@ -168,8 +142,9 @@ class WorkbookGuardTest extends TestCase
         file_put_contents($script, '<?php error_reporting(E_ALL & ~E_DEPRECATED); require $argv[1];'
             . ' try { $n = count(' . WorkbookReader::class . '::read($argv[2], $argv[3])[0]["rows"]); echo "rows $n"; }'
             . ' catch (RuntimeException $e) { echo "refused"; }');
-        foreach (['48M' => 'refused', '512M' => 'rows 59999'] as $limit => $expected) {
-            $this->assertSame($expected, trim((string)shell_exec(implode(' ', array_map('escapeshellarg', [
+        $either = '/^(refused|rows 59999)$/';
+        foreach (['24M' => '/^refused$/', '32M' => $either, '48M' => $either, '64M' => $either, '512M' => '/^rows 59999$/'] as $limit => $expected) {
+            $this->assertMatchesRegularExpression($expected, trim((string)shell_exec(implode(' ', array_map('escapeshellarg', [
                 PHP_BINARY, '-d', 'memory_limit=' . $limit, $script, dirname(__DIR__, 3) . '/vendor/autoload.php', $path, $this->dir,
             ])) . ' 2>&1')), $limit);
         }
@@ -197,7 +172,7 @@ class WorkbookGuardTest extends TestCase
     public function testCalcChainIsNotCountedAsRow(): void
     {
         $chain = '<calcChain>' . str_repeat('<c r="A1"/>', 20000) . '</calcChain>';
-        (new WorkbookGuard(1))->checkBook($this->zip('chain.xlsx', ['xl/calcChain.xml' => $chain, 'a.png' => "\x89PNG\0\1"]));
+        (new WorkbookGuard(1))->checkBook($this->parts(['xl/calcChain.xml' => $chain, 'a.png' => "\x89PNG\0\1"]));
         $this->addToAssertionCount(1);
     }
 

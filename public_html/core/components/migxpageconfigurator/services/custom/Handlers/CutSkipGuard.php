@@ -3,6 +3,7 @@
 namespace MpcServices\Handlers;
 
 use MpcServices\Handlers\Support\CutFingerprint;
+use MpcServices\Handlers\Support\PathName;
 use MpcServices\Helpers\Logging;
 use MpcServices\Mpc;
 
@@ -175,7 +176,7 @@ class CutSkipGuard
         $base = (string)$g['basePathToLexiconFile'];
         $paths = [];
         foreach ([$this->Mpc->grabber->getResourceIdentifierById($rid), $this->Mpc->grabber->getResourceIdentifierById($typeId), (string)$g['staticBlocksPageLexiconFilename']] as $id) {
-            $paths[] = $base . basename((string)$id) . '.inc.php';
+            $paths[] = $base . PathName::base((string)$id) . '.inc.php';
         }
         return $this->relative(CutFingerprint::fileHashes($paths));
     }

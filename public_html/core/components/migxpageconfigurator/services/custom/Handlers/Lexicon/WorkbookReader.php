@@ -69,8 +69,8 @@ class WorkbookReader
             if ($stream === false) {
                 continue;
             }
-            // индекс-префикс пути исключает перезапись при совпадении basename
-            $dest = $exDir . $i . '_' . $name;
+            // путь без имени из архива: совпадения и знак # в имени чтению не мешают
+            $dest = $exDir . $i . '.xlsx';
             $out  = @fopen($dest, 'wb');
             if ($out !== false) {
                 $guard->copy($stream, $out);
@@ -101,7 +101,7 @@ class WorkbookReader
             $guard->checkFile($path);
             $guard->checkBook($path);
         }
-        $reader = \OpenSpout\Reader\Common\Creator\ReaderFactory::createFromType('xlsx');
+        $reader = WorkbookStrings::reader();
         $reader->open($path);
         $sheets = [];
         foreach ($reader->getSheetIterator() as $sheet) {
