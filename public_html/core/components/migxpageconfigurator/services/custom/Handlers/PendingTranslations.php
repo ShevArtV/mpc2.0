@@ -77,7 +77,9 @@ class PendingTranslations
         if (!is_dir($dir)) {
             \MpcServices\Handlers\Support\Dir::make($dir);
         }
-        file_put_contents($p, json_encode($keys, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+        if (!\MpcServices\Handlers\Support\AtomicFile::write($p, (string)json_encode($keys, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT))) {
+            throw new \RuntimeException(\MpcServices\Handlers\Support\Texts::get('mpc_err_file_write', ['path' => $p]));
+        }
     }
 
     /** Снять ключ с pending (перевод введён). No-op, если ключа там нет. */

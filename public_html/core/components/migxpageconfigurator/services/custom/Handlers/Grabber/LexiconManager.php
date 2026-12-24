@@ -825,7 +825,12 @@ class LexiconManager
 
                 if (!empty($lexicons)) {
                     // var_export ключа И значения делает LexiconStore.
-                    $store->write($lang, (string)$rid, $lexicons);
+                    if (!$store->write($lang, (string)$rid, $lexicons)) {
+                        throw new \RuntimeException(\MpcServices\Handlers\Support\Texts::get(
+                            'mpc_err_file_write',
+                            ['path' => $pathToLexiconFile]
+                        ));
+                    }
                 }
                 // Пустой набор больше НЕ удаляет файл: раньше сбой разбора вёрстки
                 // или страница без переводимых полей сносили словарь ресурса

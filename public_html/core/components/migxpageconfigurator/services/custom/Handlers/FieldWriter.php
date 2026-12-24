@@ -90,22 +90,22 @@ class FieldWriter
         // content-type ∈ mpc_translated_content + exclude_lexicons. Те же props,
         // что собирает Base::initialize для грабера/каттера.
         $translatable = (string)$this->modx->getOption('mpc_translated_content', '', 'text,image,poster,video,audio');
-        $excludeLexiconFields = [];
         $excludeFile = (string)$this->modx->getOption(
             'mpc_exclude_lexicons_filename',
             '',
             'components/migxpageconfigurator/services/exclude_lexicons.inc.php'
         );
-        if ($excludeFile !== '') {
-            $excludePath = (string)$this->modx->getOption('core_path', null, '') . $excludeFile;
-            if (is_file($excludePath)) {
-                include $excludePath; // задаёт/дополняет $excludeLexiconFields
+        $excludeLexiconFields = \MpcServices\Handlers\Support\ExcludedLexicons::load(
+            (string)$this->modx->getOption('core_path', null, ''),
+            $excludeFile,
+            function (string $text): void {
+                $this->modx->log(\modX::LOG_LEVEL_ERROR, '[MPC] ' . $text);
             }
-        }
+        );
         $this->lmProps = array_merge($this->lexProps, [
             'useLexicons'              => $this->useLexicons,
             'translatableContentTypes' => array_map('trim', explode(',', $translatable)),
-            'excludeLexiconFields'     => is_array($excludeLexiconFields) ? $excludeLexiconFields : [],
+            'excludeLexiconFields'     => $excludeLexiconFields,
         ]);
     }
 

@@ -6,6 +6,7 @@
 
 namespace MpcServices\Plugins;
 
+use MpcServices\Handlers\FenomDataGuard;
 use MpcServices\Mpc;
 
 /**
@@ -26,12 +27,23 @@ class pdoToolsOnFenomInit extends PluginHandler
         'lexiconsarr',
     ];
 
+    /**
+     * Модификаторы, после которых в значении могут появиться новые символы разметки:
+     * их результат в шаблоне секции защищается так же, как само значение.
+     */
+    private const DECODERS = [
+        'urldecode', 'rawurldecode', 'base64_decode', 'html_entity_decode', 'htmlspecialchars_decode', 'unescape',
+        'json_decode', 'fromJSON', 'limit', 'ellipsis', 'hex2bin', 'stripcslashes', 'quoted_printable_decode',
+        'convert_uudecode', 'unserialize', 'lexicon', 'lexiconsarr',
+    ];
+
     public function run()
     {
         if (!$this->fenom = $this->scriptProperties['fenom']) {
             return;
         }
         $this->addModifiers();
+        $this->guardDecoders();
 
     }
 
@@ -44,6 +56,19 @@ class pdoToolsOnFenomInit extends PluginHandler
                         return $this->$modifier($args);
                     });
                 }
+            }
+        }
+    }
+
+    private function guardDecoders(): void
+    {
+        foreach (self::DECODERS as $name) {
+            // Не зарегистрированный или запрещённый настройками модификатор так и остаётся недоступным.
+            $original = $this->fenom->getModifier($name);
+            if (is_callable($original)) {
+                $this->fenom->addModifier($name, static function (...$args) use ($original) {
+                    return FenomDataGuard::decoded($original(...$args));
+                });
             }
         }
     }

@@ -2,6 +2,8 @@
 
 namespace MpcServices\Handlers\Lexicon;
 
+use MpcServices\Handlers\Support\Texts;
+
 /**
  * Общие пределы одного импорта: счётчики копятся по всем книгам архива,
  * превышение любого — исключение.
@@ -63,14 +65,14 @@ final class WorkbookLimits
     {
         $limit = self::bytes((string)ini_get('memory_limit'));
         if ($limit > 0 && memory_get_usage() + $reserve > intdiv($limit, 100) * self::MEMORY_PART) {
-            self::fail('не хватает памяти сервера, разделите её на части');
+            self::fail('no_memory');
         }
     }
 
     public function checkTime(): void
     {
         if (hrtime(true) > $this->deadline) {
-            self::fail('слишком большая, разделите её на части');
+            self::fail('too_big');
         }
     }
 
@@ -84,21 +86,21 @@ final class WorkbookLimits
         $this->checkTime();
         $this->unpacked += $bytes;
         if ($this->unpacked > $this->maxUnpacked) {
-            self::fail('после распаковки файл больше ' . (int)($this->maxUnpacked / 1048576) . ' МБ');
+            self::fail('unpacked_size', ['size' => (int)($this->maxUnpacked / 1048576)]);
         }
     }
 
     public function addSheet(): void
     {
         if (++$this->sheets > self::MAX_SHEETS) {
-            self::fail('слишком много листов');
+            self::fail('many_sheets');
         }
     }
 
     public function addRow(): void
     {
         if (++$this->rows > self::MAX_ROWS) {
-            self::fail('слишком много строк');
+            self::fail('many_rows');
         }
     }
 
@@ -106,7 +108,7 @@ final class WorkbookLimits
     {
         $this->cells += $cells;
         if ($this->cells > self::MAX_CELLS) {
-            self::fail('слишком много ячеек');
+            self::fail('many_cells');
         }
     }
 
@@ -115,7 +117,7 @@ final class WorkbookLimits
         $this->checkTime();
         $this->work += $units;
         if ($this->work > self::MAX_WORK) {
-            self::fail('слишком сложная, разделите её на части');
+            self::fail('too_complex');
         }
     }
 
@@ -124,7 +126,7 @@ final class WorkbookLimits
     {
         $this->reading += $time;
         if ($this->reading > self::MAX_READING) {
-            self::fail('слишком большая, разделите её на части');
+            self::fail('too_big');
         }
     }
 
@@ -144,10 +146,10 @@ final class WorkbookLimits
             $this->readText += is_string($cell) ? strlen($cell) : 0;
         }
         if ($this->readCells > self::MAX_CELLS) {
-            self::fail('слишком много ячеек');
+            self::fail('many_cells');
         }
         if ($this->readText > $this->maxUnpacked) {
-            self::fail('слишком много текста');
+            self::fail('much_text');
         }
         $this->checkMemory(0);
     }
@@ -155,7 +157,7 @@ final class WorkbookLimits
     private function checkMemory(int $expected): void
     {
         if (memory_get_usage() + $expected > $this->memory) {
-            self::fail('не хватает памяти сервера, разделите её на части');
+            self::fail('no_memory');
         }
     }
 
@@ -172,9 +174,12 @@ final class WorkbookLimits
         }
     }
 
-    /** @return never */
-    public static function fail(string $reason): void
+    /**
+     * @param string $reason ключ словаря пакета без приставки `mpc_book_`
+     * @return never
+     */
+    public static function fail(string $reason, array $params = []): void
     {
-        throw new WorkbookRejected('Книга не принята: ' . $reason);
+        throw new WorkbookRejected(Texts::get('mpc_book_rejected', ['reason' => Texts::get('mpc_book_' . $reason, $params)]));
     }
 }

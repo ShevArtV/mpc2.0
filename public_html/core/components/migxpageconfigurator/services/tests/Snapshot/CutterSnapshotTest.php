@@ -88,6 +88,23 @@ class CutterSnapshotTest extends TestCase
         );
     }
 
+    /** Файл секции или её варианта без статики записать нельзя: нарезка останавливается и называет его. */
+    public function testUnwritableSectionStopsCutting(): void
+    {
+        foreach (['sample.html' => 'about.tpl', 'lexicon_static.html' => 'promostatic_unstatic.tpl'] as $source => $name) {
+            $file = $this->outputDir . '/sections/' . $name;
+            mkdir($file);
+            try {
+                (new Cutter($this->modx, $this->makeBaseProperties()))->handle($source);
+                $this->fail('Сбой записи должен быть виден');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString($name, $e->getMessage());
+            } finally {
+                rmdir($file);
+            }
+        }
+    }
+
     /**
      * Тест: Cutter корректно преобразует section "contacts".
      */

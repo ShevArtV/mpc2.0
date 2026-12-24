@@ -24,7 +24,7 @@ class FieldWriterTest extends TestCase
 
             public function __construct(ModxObjectStub $res, array $cfg)
             {
-                parent::__construct(null, $cfg);
+                parent::__construct(null, $cfg + ['core_path' => sys_get_temp_dir() . '/mpc_field_writer/']);
                 $this->res = $res;
             }
 

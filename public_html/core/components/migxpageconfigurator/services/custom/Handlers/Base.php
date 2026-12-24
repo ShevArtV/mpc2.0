@@ -135,23 +135,18 @@ class Base
         // отдаёт пусто → пустота на сайте). Поскольку `corePath` устанавливается
         // ребёнком ДО parent::initialize() (см. Cutter/Grabber), здесь он уже
         // доступен в $this->properties.
-        $excludeLexiconFields = [];
         $excludeLexiconFilename = $this->modx->getOption(
             'mpc_exclude_lexicons_filename',
             '',
             'components/migxpageconfigurator/services/exclude_lexicons.inc.php'
         );
-        if ($excludeLexiconFilename) {
-            $corePath = $this->properties['corePath'] ?? $this->modx->getOption('core_path');
-            // realpath-граница: настройка mpc_exclude_lexicons_filename с '../'
-            // или абсолютным путём иначе дала бы include произвольного файла (LFI).
-            $real     = realpath($corePath . $excludeLexiconFilename);
-            $baseReal = realpath($corePath);
-            if ($real !== false && $baseReal !== false
-                && strpos($real, rtrim($baseReal, '/') . '/') === 0 && is_file($real)) {
-                include $real;
+        $excludeLexiconFields = \MpcServices\Handlers\Support\ExcludedLexicons::load(
+            (string)($this->properties['corePath'] ?? $this->modx->getOption('core_path')),
+            (string)$excludeLexiconFilename,
+            function (string $text): void {
+                $this->modx->log(\modX::LOG_LEVEL_ERROR, '[MPC] ' . $text);
             }
-        }
+        );
 
         $properties = [
             'commonConfigTvName' => $this->modx->getOption('mpc_common_config_name', null, 'mpc_config'),

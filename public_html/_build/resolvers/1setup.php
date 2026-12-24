@@ -42,9 +42,20 @@ $downloadPackage = function ($src, $dst) {
     } else {
         $file = false;
     }
-    file_put_contents($dst, $file);
+    // Пустой ответ или страница ошибки вместо архива не должны стать пакетом.
+    if (!is_string($file) || strncmp($file, "PK\x03\x04", 4) !== 0 || file_put_contents($dst, $file) !== strlen($file)) {
+        @unlink($dst);
+        return false;
+    }
+    $zip   = new ZipArchive();
+    $valid = $zip->open($dst) === true && $zip->numFiles > 0;
+    if ($valid) {
+        $zip->close();
+    } else {
+        @unlink($dst);
+    }
 
-    return file_exists($dst);
+    return $valid;
 };
 
 $installPackage = function ($packageName, $options = []) use ($modx, $downloadPackage) {
@@ -60,81 +71,88 @@ $installPackage = function ($packageName, $options = []) use ($modx, $downloadPa
     $modx->getVersionData();
     $productVersion = $modx->version['code_name'] . '-' . $modx->version['full_version'];
 
+    $fail = static function (string $reason) use ($packageName) {
+        return [
+            'success' => 0,
+            'message' => "Пакет <b>{$packageName}</b> не установлен: {$reason}. Установите его в менеджере пакетов.",
+        ];
+    };
+    if (!$provider) {
+        return $fail('в MODX не настроен ни один репозиторий');
+    }
+
     $response = $provider->request('package', 'GET', [
         'supports' => $productVersion,
         'query' => $packageName,
     ]);
-
-    if (!empty($response)) {
-        $foundPackages = simplexml_load_string($response->response);
-        foreach ($foundPackages as $foundPackage) {
-            /** @var modTransportPackage $foundPackage */
-            /** @noinspection PhpUndefinedFieldInspection */
-            if (preg_match('#^' . $packageName . '\b#i', $foundPackage->name)) {
-                $sig = explode('-', $foundPackage->signature);
-                $versionSignature = explode('.', $sig[1]);
-                /** @noinspection PhpUndefinedFieldInspection */
-                $url = $foundPackage->location;
-                if (!$downloadPackage(
-                    $url,
-                    $modx->getOption('core_path') . 'packages/' . $foundPackage->signature . '.transport.zip'
-                )) {
-                    return [
-                        'success' => 0,
-                        'message' => "Could not download package <b>{$packageName}</b>.",
-                    ];
-                }
-
-                // Add in the package as an object, so it can be upgraded
-                /** @var modTransportPackage $package */
-                $package = $modx->newObject('transport.modTransportPackage');
-                $package->set('signature', $foundPackage->signature);
-                /** @noinspection PhpUndefinedFieldInspection */
-                $package->fromArray([
-                    'created' => date('Y-m-d h:i:s'),
-                    'updated' => null,
-                    'state' => 1,
-                    'workspace' => 1,
-                    'provider' => $provider->get('id'),
-                    'source' => $foundPackage->signature . '.transport.zip',
-                    'package_name' => $packageName,
-                    'version_major' => $versionSignature[0],
-                    'version_minor' => !empty($versionSignature[1]) ? $versionSignature[1] : 0,
-                    'version_patch' => !empty($versionSignature[2]) ? $versionSignature[2] : 0,
-                ]);
-
-                if (!empty($sig[2])) {
-                    $r = preg_split('/([0-9]+)/', $sig[2], -1, PREG_SPLIT_DELIM_CAPTURE);
-                    if (is_array($r) && !empty($r)) {
-                        $package->set('release', $r[0]);
-                        $package->set('release_index', ($r[1] ?? '0'));
-                    } else {
-                        $package->set('release', $sig[2]);
-                    }
-                }
-
-                if ($package->save() && $package->install()) {
-                    return [
-                        'success' => 1,
-                        'message' => "<b>{$packageName}</b> was successfully installed",
-                    ];
-                } else {
-                    return [
-                        'success' => 0,
-                        'message' => "Could not save package <b>{$packageName}</b>",
-                    ];
-                }
-                break;
-            }
-        }
-    } else {
-        return [
-            'success' => 0,
-            'message' => "Could not find <b>{$packageName}</b> in MODX repository",
-        ];
+    if (!$response || trim((string)$response->response) === '') {
+        return $fail('репозиторий ' . $provider->get('service_url') . ' не ответил');
+    }
+    $foundPackages = @simplexml_load_string($response->response);
+    if ($foundPackages === false) {
+        return $fail('репозиторий ' . $provider->get('service_url') . ' ответил не списком пакетов');
+    }
+    if ($foundPackages->getName() === 'error') {
+        return $fail('репозиторий ' . $provider->get('service_url') . ' ответил отказом: ' . $foundPackages->message);
     }
 
-    return true;
+    foreach ($foundPackages as $foundPackage) {
+        /** @var modTransportPackage $foundPackage */
+        /** @noinspection PhpUndefinedFieldInspection */
+        if (preg_match('#^' . $packageName . '\b#i', $foundPackage->name)) {
+            $sig = explode('-', $foundPackage->signature);
+            $versionSignature = explode('.', $sig[1]);
+            /** @noinspection PhpUndefinedFieldInspection */
+            $url = $foundPackage->location;
+            $file = $modx->getOption('core_path') . 'packages/' . $foundPackage->signature . '.transport.zip';
+            if (!$downloadPackage($url, $file)) {
+                return $fail('архив не скачался');
+            }
+
+            // Add in the package as an object, so it can be upgraded
+            $signature = (string)$foundPackage->signature;
+            /** @var modTransportPackage $package */
+            $package = $modx->getObject('transport.modTransportPackage', ['signature' => $signature])
+                ?: $modx->newObject('transport.modTransportPackage');
+            $package->set('signature', $signature);
+            /** @noinspection PhpUndefinedFieldInspection */
+            $package->fromArray([
+                'created' => date('Y-m-d h:i:s'),
+                'updated' => null,
+                'state' => 1,
+                'workspace' => 1,
+                'provider' => $provider->get('id'),
+                'source' => $foundPackage->signature . '.transport.zip',
+                'package_name' => $packageName,
+                'version_major' => $versionSignature[0],
+                'version_minor' => !empty($versionSignature[1]) ? $versionSignature[1] : 0,
+                'version_patch' => !empty($versionSignature[2]) ? $versionSignature[2] : 0,
+            ]);
+
+            if (!empty($sig[2])) {
+                $r = preg_split('/([0-9]+)/', $sig[2], -1, PREG_SPLIT_DELIM_CAPTURE);
+                if (is_array($r) && !empty($r)) {
+                    $package->set('release', $r[0]);
+                    $package->set('release_index', ($r[1] ?? '0'));
+                } else {
+                    $package->set('release', $sig[2]);
+                }
+            }
+
+            if ($package->save() && $package->install()) {
+                return [
+                    'success' => 1,
+                    'message' => "<b>{$packageName}</b> was successfully installed",
+                ];
+            }
+            // Запись о неустановленном пакете мешала бы следующей попытке.
+            $package->remove();
+            @unlink($file);
+            return $fail('MODX не смог установить архив');
+        }
+    }
+
+    return $fail('в репозитории его нет');
 };
 
 $success = false;
@@ -149,7 +167,8 @@ switch ($options[xPDOTransport::PACKAGE_ACTION]) {
             $installed = $modx->getIterator('transport.modTransportPackage', ['package_name' => $name]);
             /** @var modTransportPackage $package */
             foreach ($installed as $package) {
-                if ($package->compareVersion($data['version'], '<=')) {
+                // Запись без даты установки — след прерванной загрузки, а не пакет.
+                if ($package->get('installed') && $package->compareVersion($data['version'], '<=')) {
                     continue(2);
                 }
             }

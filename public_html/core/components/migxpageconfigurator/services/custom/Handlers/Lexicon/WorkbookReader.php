@@ -5,8 +5,6 @@ namespace MpcServices\Handlers\Lexicon;
 use MpcServices\Handlers\Support\Dir;
 use MpcServices\Handlers\Support\PathName;
 use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Cell\FormulaCell;
-use OpenSpout\Reader\Exception\InvalidValueException;
 
 /**
  * Чтение книги импорта (xlsx или ZIP из xlsx) в плоский список листов.
@@ -26,11 +24,7 @@ class WorkbookReader
     public static function read(string $path, string $tmpDir, int $maxMb = WorkbookGuard::DEFAULT_MAX_MB): array
     {
         return WorkbookXml::quiet(static function () use ($path, $tmpDir, $maxMb): array {
-            try {
-                return self::readFile($path, $tmpDir, new WorkbookGuard($maxMb));
-            } catch (InvalidValueException $e) {
-                WorkbookLimits::fail('неверное число или дата в ячейке');
-            }
+            return self::readFile($path, $tmpDir, new WorkbookGuard($maxMb));
         });
     }
 
@@ -45,7 +39,7 @@ class WorkbookReader
 
         $zip = new \ZipArchive();
         if ($zip->open($path) !== true) {
-            return [];
+            WorkbookLimits::fail('zip_unreadable');
         }
         $exDir = rtrim($tmpDir, '/') . '/x_' . bin2hex(random_bytes(8)) . '/';
         Dir::make($exDir);
@@ -95,6 +89,10 @@ class WorkbookReader
                 $written[] = ['path' => $dest, 'label' => $name, 'book' => $i . '_' . $name];
             }
             fclose($stream);
+        }
+
+        if (!$written) {
+            WorkbookLimits::fail('zip_empty');
         }
 
         $sheets = [];
@@ -151,8 +149,11 @@ class WorkbookReader
      */
     private static function value(Cell $cell)
     {
-        // Текст, начатый со знака «=», библиотека тоже считает формулой — без итога.
-        $value = ($cell instanceof FormulaCell ? $cell->getComputedValue() : null) ?? $cell->getValue();
+        // Дату вне диапазона библиотека отдаёт ячейкой-ошибкой с исходным числом; у ошибок книги (#N/A) там текст.
+        if ($cell->isError() && is_numeric($cell->getValueEvenIfError())) {
+            WorkbookLimits::fail('bad_value');
+        }
+        $value = $cell->getValue();
         if ($value instanceof \DateTimeInterface) {
             return $value->format('Y-m-d H:i:s');
         }
@@ -161,7 +162,7 @@ class WorkbookReader
             return $value->format('%r') . $hours . $value->format(':%I:%S');
         }
         if ($value !== null && !is_scalar($value)) {
-            WorkbookLimits::fail('значение ячейки не читается');
+            WorkbookLimits::fail('unreadable_value');
         }
         return $value;
     }

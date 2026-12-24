@@ -335,10 +335,10 @@ class Cli
             }
             if ($tpl > 0) {
                 $this->setTemplateTheme($tpl, $name);
-                $msg = "Шаблону $tpl назначена тема «$name»";
+                $msg = "Шаблону $tpl назначена тема «{$name}»";
             } else {
                 $this->setSetting('mpc_theme', $name);
-                $msg = "Тема на весь сайт: «$name»";
+                $msg = "Тема на весь сайт: «{$name}»";
             }
             $this->afterThemeChange($tpl);
             return $out->result(['success' => true, 'message' => $msg . ' (parsed очищены)']);

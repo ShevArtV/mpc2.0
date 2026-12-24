@@ -1,0 +1,29 @@
+{
+  "name": "shevartv/mpc2-tools",
+  "description": "Инструменты проверки MIGXPageConfigurator для MODX Revolution 2",
+  "type": "project",
+  "license": "MIT",
+  "require": {
+    "php": ">=7.4"
+  },
+  "require-dev": {
+    "modx/revolution": "2.8.9-pl",
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^9.6"
+  },
+  "config": {
+    "platform": {
+      "php": "7.4.33"
+    },
+    "sort-packages": true
+  },
+  "scripts": {
+    "test": "phpunit",
+    "analyse": "phpstan analyse --no-progress --memory-limit=2G"
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "MpcTests\\": "public_html/core/components/migxpageconfigurator/services/tests/"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="public_html/core/components/migxpageconfigurator/services/tests/bootstrap.php"
+         colors="true"
+         cacheResultFile=".phpunit.cache">
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>public_html/core/components/migxpageconfigurator/services/tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Snapshot">
+            <directory>public_html/core/components/migxpageconfigurator/services/tests/Snapshot</directory>
+        </testsuite>
+    </testsuites>
+    <coverage>
+        <include>
+            <directory suffix=".php">public_html/core/components/migxpageconfigurator/services/custom</directory>
+        </include>
+    </coverage>
+</phpunit>

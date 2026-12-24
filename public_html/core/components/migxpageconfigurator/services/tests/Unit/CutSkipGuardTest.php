@@ -49,4 +49,26 @@ class CutSkipGuardTest extends TestCase
             rmdir($base);
         }
     }
+
+    /** Отпечаток переезжает вместе с сайтом: путь внутри core относительный, вне его — как есть. */
+    public function testFingerprintDoesNotDependOnSitePath(): void
+    {
+        $guard = (new \ReflectionClass(CutSkipGuard::class))->newInstanceWithoutConstructor();
+        $mpc   = (new \ReflectionClass(\MpcServices\Mpc::class))->newInstanceWithoutConstructor();
+        $mpc->grabber = new class extends Grabber {
+            public function __construct()
+            {
+                $this->properties = ['corePath' => '/site/core/'];
+            }
+        };
+        $property = new \ReflectionProperty(CutSkipGuard::class, 'Mpc');
+        $property->setAccessible(true);
+        $property->setValue($guard, $mpc);
+        $relative = new \ReflectionMethod(CutSkipGuard::class, 'relative');
+        $relative->setAccessible(true);
+        $this->assertSame(
+            ['elements/a.tpl' => '1', '/other/site/core/b.tpl' => '2'],
+            $relative->invoke($guard, ['/site/core/elements/a.tpl' => '1', '/other/site/core/b.tpl' => '2'])
+        );
+    }
 }

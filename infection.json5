@@ -1,0 +1,8 @@
+{
+    // Мутации изменённых строк; запускает pkg-check.
+    "source": {"directories": ["public_html/core/components/migxpageconfigurator/services/custom"]},
+    "bootstrap": "public_html/core/components/migxpageconfigurator/services/vendor/autoload.php",
+    "phpUnit": {"configDir": "."},
+    "timeout": 180,
+    "mutators": {"@default": true}
+}

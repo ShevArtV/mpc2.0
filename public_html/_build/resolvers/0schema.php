@@ -31,16 +31,14 @@ switch ($options[xPDOTransport::PACKAGE_ACTION]) {
         $manager->createObjectContainer('mpcTrackedField');
         $modx->log(modX::LOG_LEVEL_INFO, '[MPC] Контейнеры mpcTypeData (mpc_type) и mpcTrackedField (mpc_tracked_fields) созданы/проверены');
 
-        // Удаление пакета делает страницы-типы и их контейнер обычными документами. Строка в mpc_type
-        // есть только у типов, по ней при повторной установке возвращается класс.
-        $set   = 'UPDATE ' . $modx->getTableName('modResource') . ' SET class_key = ? WHERE class_key = ? AND ';
-        $rows  = '(SELECT id FROM ' . $modx->getTableName('mpcTypeData') . ')';
-        $types = $modx->prepare($set . 'id IN ' . $rows);
-        $root  = $modx->prepare($set . "alias = 'page-types' AND EXISTS " . $rows);
-        if (!$types->execute(['mpcType', 'modDocument']) || !$root->execute(['mpcTypeCollection', 'modDocument'])) {
+        // Удаление пакета делает страницы-типы обычными документами. Строка в mpc_type есть
+        // только у типов, по ней при повторной установке возвращается класс. Контейнер — в 1resources.php.
+        $types = $modx->prepare('UPDATE ' . $modx->getTableName('modResource') . ' SET class_key = ? WHERE class_key = ? AND id IN (SELECT id FROM '
+            . $modx->getTableName('mpcTypeData') . ')');
+        if (!$types->execute(['mpcType', 'modDocument'])) {
             $modx->log(modX::LOG_LEVEL_ERROR, '[MPC] Не удалось вернуть класс страницам-типам');
-        } elseif ($types->rowCount() + $root->rowCount()) {
-            $modx->log(modX::LOG_LEVEL_INFO, '[MPC] Возвращён класс: страниц-типов ' . $types->rowCount() . ', контейнеров ' . $root->rowCount());
+        } elseif ($types->rowCount()) {
+            $modx->log(modX::LOG_LEVEL_INFO, '[MPC] Страницам-типам возвращён класс: ' . $types->rowCount());
         }
         break;
 

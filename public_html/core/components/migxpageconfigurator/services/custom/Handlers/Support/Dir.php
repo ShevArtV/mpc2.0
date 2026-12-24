@@ -8,7 +8,7 @@ final class Dir
     public static function make(string $dir): void
     {
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
-            throw new \RuntimeException('Не удалось создать каталог ' . $dir . ': проверьте права на запись');
+            throw new \RuntimeException(Texts::get('mpc_err_dir_create', ['path' => $dir]));
         }
     }
 }

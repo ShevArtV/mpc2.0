@@ -45,14 +45,14 @@ class WorkbookGuard
     {
         clearstatcache(true, $path);
         if ((int)@filesize($path) > $this->limits->maxUpload) {
-            WorkbookLimits::fail('файл больше ' . (int)($this->limits->maxUpload / 1048576) . ' МБ');
+            WorkbookLimits::fail('file_size', ['size' => (int)($this->limits->maxUpload / 1048576)]);
         }
     }
 
     public function checkEntries(\ZipArchive $zip): void
     {
         if ($zip->numFiles > self::MAX_ENTRIES) {
-            WorkbookLimits::fail('слишком много файлов в архиве');
+            WorkbookLimits::fail('many_files');
         }
     }
 
@@ -103,7 +103,7 @@ class WorkbookGuard
     {
         $this->skipped = [];
         if (++$this->books > self::MAX_BOOKS) {
-            WorkbookLimits::fail('слишком много книг в архиве');
+            WorkbookLimits::fail('many_books');
         }
         $zip = new \ZipArchive();
         if ($zip->open($path) !== true) {
@@ -140,7 +140,7 @@ class WorkbookGuard
         // Общая строка может стоять в каждой ячейке: до проверки прочитанного
         // разбор успевает собрать строку листа целиком.
         if ($tree->rowCells * $tree->cellText > self::MAX_ROW_TEXT) {
-            WorkbookLimits::fail('слишком много текста в строке');
+            WorkbookLimits::fail('long_row');
         }
     }
 
@@ -148,7 +148,7 @@ class WorkbookGuard
     {
         $stream = $zip->getStream($name);
         if ($stream === false) {
-            WorkbookLimits::fail('нет файла ' . $name);
+            WorkbookLimits::fail('no_part', ['name' => $name]);
         }
         try {
             return new WorkbookXml($this->limits, $stream);
@@ -160,7 +160,7 @@ class WorkbookGuard
     private function root(WorkbookXml $xml, string $expected): void
     {
         if ($xml->nextElement() !== $expected) {
-            WorkbookLimits::fail('неизвестное устройство книги');
+            WorkbookLimits::fail('unknown_book');
         }
     }
 
@@ -172,20 +172,20 @@ class WorkbookGuard
         $targets = $single = [];
         while (($name = $xml->nextElement()) !== null) {
             if ($name !== 'Relationship') {
-                WorkbookLimits::fail('неизвестное устройство книги');
+                WorkbookLimits::fail('unknown_book');
             }
             $id     = (string)$xml->reader()->getAttribute('Id');
             $target = (string)$xml->reader()->getAttribute('Target');
             $type   = (string)$xml->reader()->getAttribute('Type');
             if ($id === '' || isset($targets[$id])) {
-                WorkbookLimits::fail('повторная ссылка внутри книги');
+                WorkbookLimits::fail('double_link');
             }
             $kind         = substr((string)strrchr($type, '/'), 1);
             $targets[$id] = [$target, $kind === 'worksheet'];
             $this->limits->retain(strlen($id) + strlen($target) + strlen($type) + self::STYLE_BYTES);
             if ($kind === 'sharedStrings' || $kind === 'styles') {
                 if (isset($single[$kind])) {
-                    WorkbookLimits::fail('повторная ссылка внутри книги');
+                    WorkbookLimits::fail('double_link');
                 }
                 $single[$kind] = $this->entry(strpos($target, 'xl/') === false ? 'xl/' . $target : $target);
             }
@@ -197,7 +197,7 @@ class WorkbookGuard
     private function entry(string $target): string
     {
         if (!preg_match(self::TARGET, $target)) {
-            WorkbookLimits::fail('неверная ссылка внутри книги');
+            WorkbookLimits::fail('bad_link');
         }
         return ltrim($target, '/');
     }
@@ -217,7 +217,7 @@ class WorkbookGuard
             [$target, $table] = $targets[(string)$xml->reader()->getAttribute('r:id')] ?? ['', false];
             $file   = $this->entry(strpos($target, '/xl/') === 0 ? $target : '/xl/' . $target);
             if ($target === '' || isset($files[$file])) {
-                WorkbookLimits::fail('лист без своего файла');
+                WorkbookLimits::fail('sheet_no_file');
             }
             $files[$file] = true;
             $order[]      = $table ? $file : null;
@@ -234,7 +234,7 @@ class WorkbookGuard
                 continue;
             }
             if (strlen((string)$xml->reader()->getAttribute('formatCode')) > self::MAX_FORMAT_CODE) {
-                WorkbookLimits::fail('слишком длинный формат ячейки');
+                WorkbookLimits::fail('long_format');
             }
             $this->limits->retain((self::STYLE_BYTES + $xml->attributesLength()) * $sheets);
         }

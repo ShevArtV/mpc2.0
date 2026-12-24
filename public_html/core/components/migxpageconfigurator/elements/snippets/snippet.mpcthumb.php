@@ -19,4 +19,5 @@ if (!file_exists($filePath)) {
     return $input;
 }
 
-return $modx->runSnippet('pThumb', $scriptProperties);
+// Без pThumb картинка остаётся в исходном размере.
+return $modx->getCount('modSnippet', ['name' => 'pThumb']) ? $modx->runSnippet('pThumb', $scriptProperties) : $input;

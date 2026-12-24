@@ -18,7 +18,7 @@ class MigxpageconfiguratorLexiconsGetlistProcessor extends modProcessor
 
         $lexiconBase   = $this->modx->getOption('core_path')
             . $this->modx->getOption('mpc_lexicon_path', null, 'components/migxpageconfigurator/lexicon/');
-        $defaultLang   = $this->modx->getOption('mpc_default_language', null, 'ru');
+        $defaultLang   = \MpcServices\Handlers\Support\Languages::byDefault((string)$this->modx->getOption('mpc_default_language', null, 'ru'));
         // Сужаем до безопасного набора id/alias/uri (иначе → id), единый источник.
         $filenameField = \MpcServices\Handlers\Grabber\LexiconManager::normalizeFilenameField(
             $this->modx->getOption('mpc_lexicon_filename_field', null, 'id')

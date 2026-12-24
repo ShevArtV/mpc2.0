@@ -14,16 +14,9 @@ class MigxpageconfiguratorLexiconsGetlanguagesProcessor extends modProcessor
     {
         $lexiconBase = $this->modx->getOption('core_path')
             . $this->modx->getOption('mpc_lexicon_path', null, 'components/migxpageconfigurator/lexicon/');
-        $defaultLang = $this->modx->getOption('mpc_default_language', null, 'ru');
+        $defaultLang = \MpcServices\Handlers\Support\Languages::byDefault((string)$this->modx->getOption('mpc_default_language', null, 'ru'));
 
-        $langDirs  = glob($lexiconBase . '*', GLOB_ONLYDIR) ?: [];
-        $languages = array_map('basename', $langDirs);
-
-        usort($languages, function ($a, $b) use ($defaultLang) {
-            if ($a === $defaultLang) return -1;
-            if ($b === $defaultLang) return 1;
-            return strcmp($a, $b);
-        });
+        $languages = \MpcServices\Handlers\Support\Languages::select('', $lexiconBase, $defaultLang);
 
         return $this->success('', [
             'languages'   => $languages,

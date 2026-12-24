@@ -4,11 +4,11 @@ $xpdo_meta_map['mpcTrackedField']= array (
   'version' => '1.1',
   'table' => 'mpc_tracked_fields',
   'extends' => 'xPDOObject',
-  'tableMeta' =>
+  'tableMeta' => 
   array (
     'engine' => 'InnoDB',
   ),
-  'fields' =>
+  'fields' => 
   array (
     'id' => NULL,
     'template_id' => 0,
@@ -18,9 +18,9 @@ $xpdo_meta_map['mpcTrackedField']= array (
     'field' => '',
     'kind' => '',
   ),
-  'fieldMeta' =>
+  'fieldMeta' => 
   array (
-    'id' =>
+    'id' => 
     array (
       'dbtype' => 'int',
       'precision' => '10',
@@ -30,7 +30,7 @@ $xpdo_meta_map['mpcTrackedField']= array (
       'index' => 'pk',
       'generated' => 'native',
     ),
-    'template_id' =>
+    'template_id' => 
     array (
       'dbtype' => 'int',
       'precision' => '11',
@@ -38,7 +38,7 @@ $xpdo_meta_map['mpcTrackedField']= array (
       'null' => false,
       'default' => 0,
     ),
-    'type' =>
+    'type' => 
     array (
       'dbtype' => 'varchar',
       'precision' => '16',
@@ -46,7 +46,7 @@ $xpdo_meta_map['mpcTrackedField']= array (
       'null' => false,
       'default' => '',
     ),
-    'section' =>
+    'section' => 
     array (
       'dbtype' => 'varchar',
       'precision' => '191',
@@ -54,7 +54,7 @@ $xpdo_meta_map['mpcTrackedField']= array (
       'null' => false,
       'default' => '',
     ),
-    'lexicon_prefix' =>
+    'lexicon_prefix' => 
     array (
       'dbtype' => 'varchar',
       'precision' => '191',
@@ -62,7 +62,7 @@ $xpdo_meta_map['mpcTrackedField']= array (
       'null' => false,
       'default' => '',
     ),
-    'field' =>
+    'field' => 
     array (
       'dbtype' => 'varchar',
       'precision' => '191',
@@ -70,7 +70,7 @@ $xpdo_meta_map['mpcTrackedField']= array (
       'null' => false,
       'default' => '',
     ),
-    'kind' =>
+    'kind' => 
     array (
       'dbtype' => 'varchar',
       'precision' => '32',
@@ -79,17 +79,17 @@ $xpdo_meta_map['mpcTrackedField']= array (
       'default' => '',
     ),
   ),
-  'indexes' =>
+  'indexes' => 
   array (
-    'PRIMARY' =>
+    'PRIMARY' => 
     array (
       'alias' => 'PRIMARY',
       'primary' => true,
       'unique' => true,
       'type' => 'BTREE',
-      'columns' =>
+      'columns' => 
       array (
-        'id' =>
+        'id' => 
         array (
           'length' => '',
           'collation' => 'A',
@@ -97,15 +97,15 @@ $xpdo_meta_map['mpcTrackedField']= array (
         ),
       ),
     ),
-    'template_id' =>
+    'template_id' => 
     array (
       'alias' => 'template_id',
       'primary' => false,
       'unique' => false,
       'type' => 'BTREE',
-      'columns' =>
+      'columns' => 
       array (
-        'template_id' =>
+        'template_id' => 
         array (
           'length' => '',
           'collation' => 'A',
@@ -113,21 +113,21 @@ $xpdo_meta_map['mpcTrackedField']= array (
         ),
       ),
     ),
-    'type_field' =>
+    'type_field' => 
     array (
       'alias' => 'type_field',
       'primary' => false,
       'unique' => false,
       'type' => 'BTREE',
-      'columns' =>
+      'columns' => 
       array (
-        'type' =>
+        'type' => 
         array (
           'length' => '',
           'collation' => 'A',
           'null' => false,
         ),
-        'field' =>
+        'field' => 
         array (
           'length' => '',
           'collation' => 'A',

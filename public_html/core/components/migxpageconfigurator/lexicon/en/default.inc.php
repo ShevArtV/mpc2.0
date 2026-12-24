@@ -1,7 +1,7 @@
 <?php
 
 $_lang['setting_mpc_debug'] = 'Enable logging (mxLogger)?';
-$_lang['setting_mpc_debug_desc'] = 'Operational/debug records are written to mxLogger (if installed). Default: Yes.';
+$_lang['setting_mpc_debug_desc'] = 'Operational/debug records are written to mxLogger (if installed). Default: No.';
 $_lang['setting_mpc_skip_unchanged_cut'] = 'Skip cutting when data is unchanged?';
 $_lang['setting_mpc_skip_unchanged_cut_desc'] = 'On resource save the cut (Grabber/Cutter/Render) is skipped if the type HTML file, section configs, dictionaries and settings are unchanged since the last run. The fingerprint is stored in parsed/<id>.mpcfp. Default: Yes; No - cut on every save.';
 $_lang['setting_mpc_log_level'] = 'Minimum log level';
@@ -105,13 +105,62 @@ $_lang['setting_mpc_allow_modx_tags_desc'] = 'Allow MODX/Fenom tags ([[…]], {�
 
 $_lang['mpc_err_no_file']          = 'No file uploaded';
 $_lang['mpc_err_invalid_filetype'] = 'Only .xlsx or .zip files are accepted';
-$_lang['mpc_err_cannot_read_file'] = 'Cannot read file';
+$_lang['mpc_err_cannot_read_file'] = 'Cannot read the file: it is damaged or the server could not store it. Save the workbook again; see the MODX error log for the exact reason';
+$_lang['mpc_err_import_expired'] = 'The uploaded workbook is no longer on the server: it has been applied or removed after its storage period. Upload the workbook again';
 $_lang['mpc_err_no_filename']      = 'Filename required';
 $_lang['mpc_err_no_lexicons']      = 'No lexicon files found';
 $_lang['mpc_err_zip_create']       = 'Cannot create ZIP archive';
 $_lang['mpc_err_missing_params']   = 'Missing required parameters';
 $_lang['mpc_err_invalid_lang']     = 'Invalid language code';
 $_lang['mpc_err_file_not_found']   = 'File [[+file]] not found, check the filename';
+
+// Отказы принять книгу импорта и ошибки записи (Handlers\Support\Texts)
+$_lang['mpc_book_rejected'] = 'The workbook was rejected: [[+reason]]';
+$_lang['mpc_book_no_memory'] = 'the server is out of memory, split the workbook into parts';
+$_lang['mpc_book_too_big'] = 'it is too big, split it into parts';
+$_lang['mpc_book_too_complex'] = 'it is too complex, split it into parts';
+$_lang['mpc_book_many_sheets'] = 'too many sheets';
+$_lang['mpc_book_many_rows'] = 'too many rows';
+$_lang['mpc_book_many_cells'] = 'too many cells';
+$_lang['mpc_book_much_text'] = 'too much text';
+$_lang['mpc_book_no_space'] = 'no disk space for a temporary file';
+$_lang['mpc_book_part_unreadable'] = 'a file inside the workbook cannot be read';
+$_lang['mpc_book_part_broken'] = 'a file inside the workbook is damaged';
+$_lang['mpc_book_many_names'] = 'too many different names in a file';
+$_lang['mpc_book_long_tag'] = 'a tag or text is too long';
+$_lang['mpc_book_part_empty'] = 'an empty file inside the workbook';
+$_lang['mpc_book_bad_format'] = 'unsupported encoding or file format';
+$_lang['mpc_book_bad_encoding'] = 'unsupported encoding';
+$_lang['mpc_book_dtd'] = 'the file contains a DTD or CDATA';
+$_lang['mpc_book_many_attributes'] = 'too many attributes';
+$_lang['mpc_book_unknown_sheet'] = 'unknown kind of sheet or string table';
+$_lang['mpc_book_foreign_text'] = 'unexpected content in a cell';
+$_lang['mpc_book_complex_cell'] = 'cell formatting is too complex';
+$_lang['mpc_book_bad_date'] = 'invalid date in a cell';
+$_lang['mpc_book_wide_row'] = 'too many cells in a row';
+$_lang['mpc_book_many_columns'] = 'too many columns';
+$_lang['mpc_book_many_files'] = 'too many files in the archive';
+$_lang['mpc_book_many_books'] = 'too many workbooks in the archive';
+$_lang['mpc_book_long_row'] = 'too much text in a row';
+$_lang['mpc_book_unknown_book'] = 'unknown workbook structure';
+$_lang['mpc_book_double_link'] = 'duplicate link inside the workbook';
+$_lang['mpc_book_bad_link'] = 'invalid link inside the workbook';
+$_lang['mpc_book_sheet_no_file'] = 'a sheet has no file';
+$_lang['mpc_book_long_format'] = 'a cell format is too long';
+$_lang['mpc_book_bad_value'] = 'invalid number or date in a cell';
+$_lang['mpc_book_unreadable_value'] = 'a cell value cannot be read';
+$_lang['mpc_book_unpacked_size'] = 'the unpacked file is larger than [[+size]] MB';
+$_lang['mpc_book_file_size'] = 'the file is larger than [[+size]] MB';
+$_lang['mpc_book_unknown_tag'] = 'unknown sheet structure, tag [[+tag]]';
+$_lang['mpc_book_foreign_tag'] = 'unexpected tag [[+tag]] in a cell or row';
+$_lang['mpc_book_bad_attribute'] = 'invalid [[+name]] value in a sheet';
+$_lang['mpc_book_no_part'] = 'file [[+name]] is missing';
+$_lang['mpc_book_zip_unreadable'] = 'the archive cannot be opened, pack the workbooks again';
+$_lang['mpc_book_zip_empty'] = 'there are no .xlsx workbooks in the archive';
+$_lang['mpc_book_no_rows'] = 'it has no translation rows. The first row of a sheet must contain the headers key and language codes, as in a dictionary export';
+$_lang['mpc_err_dir_create'] = 'Cannot create directory [[+path]]: check write permissions';
+$_lang['mpc_err_file_write'] = 'Cannot write [[+path]]: check permissions and disk space';
+$_lang['mpc_err_file_replace'] = 'Cannot replace [[+path]]: check write permissions';
 $_lang['mpc_err_write_failed']     = 'Failed to write the lexicon file';
 $_lang['mpc_err_lexicon_stale']    = 'The value was changed by someone else. Reload the page and repeat your edit.';
 

@@ -93,7 +93,7 @@ class RemoteMediaIngestor
     // --- SSRF-гард (порт MediaDownloader, security V4) ----------------------
 
     /**
-     * Только http/https и публичные адреса. Блокируем file://, loopback, RFC-1918,
+     * Только http/https на портах 80 и 443, без логина в адресе, и публичные адреса. Блокируем file://, loopback, RFC-1918,
      * link-local (вкл. 169.254.169.254 cloud-metadata). Хост резолвится — проверяются
      * ВСЕ IP; первый прошедший пиним для curl (anti TOCTOU rebinding).
      */
@@ -104,6 +104,10 @@ class RemoteMediaIngestor
             return false;
         }
         if (!in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+            return false;
+        }
+        // Логин в адресе и нестандартный порт нужны не картинке, а обходу проверки или перебору портов.
+        if (isset($parts['user']) || isset($parts['pass']) || !in_array($parts['port'] ?? 80, [80, 443], true)) {
             return false;
         }
         $host = $parts['host'];
@@ -175,7 +179,7 @@ class RemoteMediaIngestor
         }
         $ip = $this->safeIp[$host];
         $pins = [];
-        foreach (array_unique([80, 443, (int)(parse_url($url, PHP_URL_PORT) ?: 80)]) as $port) {
+        foreach ([80, 443] as $port) {
             $pins[] = $host . ':' . $port . ':' . $ip;
         }
         return [CURLOPT_RESOLVE => $pins];

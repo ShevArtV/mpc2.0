@@ -34,57 +34,69 @@ if ($options[xPDOTransport::PACKAGE_ACTION] !== xPDOTransport::ACTION_UNINSTALL)
         return new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
     };
 
-    // MODX при сохранении статического элемента меняет в файле пробелы и переводы строк.
-    $hash = static function ($file) {
-        return md5(trim(preg_replace('/\s+/', ' ', (string)file_get_contents($file))));
+    // Каталог целиком: относительный путь => файл. По ссылкам на каталоги идём (их содержимое тоже
+    // будет удалено), но не по кругу; каталог, который не читается, остаётся в списке и остановит удаление.
+    $list = static function ($dir, $rel = '', $seen = []) use (&$list) {
+        $real = realpath($dir);
+        if ($real === false || isset($seen[$real])) {
+            return [];
+        }
+        $names = @scandir($dir);
+        if ($names === false) {
+            return [$rel => $dir];
+        }
+        $seen[$real] = true;
+        $files = [];
+        foreach (array_diff($names, ['.', '..']) as $name) {
+            $path = $dir . '/' . $name;
+            if (is_dir($path)) {
+                $files += $list($path, $rel . $name . '/', $seen);
+            } elseif (is_file($path)) {
+                $files[$rel . $name] = $path;
+            }
+        }
+        return $files;
     };
 
-    /* 1. Файлы сайта. */
+    // MODX при сохранении статического элемента меняет в файле пробелы и переводы строк.
+    $hash = static function ($file, $rel) {
+        return strpos($rel, 'elements/') === 0
+            ? md5(trim(preg_replace('/\s+/', ' ', (string)@file_get_contents($file))))
+            : (string)@md5_file($file);
+    };
+
+    /* 1. Файлы сайта: всё в каталогах пакета, чего нет в архиве или что отличается от архива. */
     $shipped = [];
     foreach ($tree($transport->path . $transport->signature) as $file) {
-        if (preg_match('#/\d+/(?:' . $ns . '/)?((?:elements|console)/.+|exclude_lexicons\.inc\.php)$#', str_replace('\\', '/', (string)$file), $m)) {
-            $shipped[$m[1]] = $hash((string)$file);
-        }
-    }
-    $sources = [
-        'core/lexicon/' => $core . 'lexicon/', 'core/snapshots/' => $core . 'snapshots/', 'core/elements/' => $core . 'elements/',
-        'core/console/manifests/' => $core . 'console/manifests/', 'assets/media/' => $assets . 'media/',
-    ];
-    foreach (['mpc_lexicon_path', 'mpc_manifests_path'] as $key) {
-        $value = trim(str_replace('{core_path}', '', (string)$modx->getOption($key, null, '')));
-        $dir   = $value === '' ? false : (realpath(MODX_CORE_PATH . ltrim($value, '/')) ?: realpath($value));
-        $root  = realpath($core);
-        if ($dir && $root && is_dir($dir) && strpos($dir . '/', $root . '/') === 0 && $dir !== $root) {
-            $sources['core/' . substr($dir, strlen($root) + 1) . '/'] = $dir . '/';
+        if (preg_match('#/\d+/(?:' . $ns . '/)?(.+)$#', str_replace('\\', '/', substr((string)$file, strlen($transport->path))), $m)) {
+            $shipped[$m[1]][] = $hash((string)$file, $m[1]);
         }
     }
     $copy = [];
-    foreach ($sources as $to => $dir) {
-        if (!is_dir($dir)) {
-            continue;
-        }
-        foreach ($tree($dir) as $file) {
-            $rel  = $to . str_replace('\\', '/', substr((string)$file, strlen($dir)));
-            $name = substr($rel, 5);
-            $own  = strpos($rel, 'core/lexicon/') === 0 ? basename($rel) === 'default.inc.php'
-                : isset($shipped[$name]) && $shipped[$name] === $hash((string)$file);
-            if (!$own) {
-                $copy[$rel] = (string)$file;
+    foreach (['core/' => $core, 'assets/' => $assets] as $to => $root) {
+        foreach (is_dir($root) ? $list(rtrim($root, '/')) : [] as $rel => $file) {
+            if (!isset($shipped[$rel]) || !in_array($hash($file, $rel), $shipped[$rel], true)) {
+                $copy[$to . $rel] = $file;
             }
         }
-    }
-    $exclude = 'exclude_lexicons.inc.php';
-    if (is_file($core . $exclude) && (!isset($shipped[$exclude]) || $shipped[$exclude] !== $hash($core . $exclude))) {
-        $copy['core/' . $exclude] = $core . $exclude;
     }
     if ($copy) {
         $backup = MODX_CORE_PATH . 'backup/' . $ns . '-' . date('Ymd-His') . '/';
         foreach ($copy as $rel => $file) {
             $dir = dirname($backup . $rel);
             if ((!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) || !@copy($file, $backup . $rel) || filesize($file) !== filesize($backup . $rel)) {
-                $log('Удаление остановлено: не удалось сохранить файл сайта ' . $file . ' в ' . $backup . '. Проверьте права и место на диске и повторите удаление.', true);
+                $stop = 'Удаление остановлено: не удалось сохранить файл сайта ' . $file . ' в ' . $backup . '. Проверьте права и место на диске и повторите удаление.';
+                $log($stop, true);
                 $modx->log(xPDO::LOG_LEVEL_INFO, 'COMPLETED');
-                throw new RuntimeException('MIGXPageConfigurator: не удалось сохранить файлы сайта в ' . $backup);
+                if (PHP_SAPI !== 'cli' && strpos((string)($_SERVER['SCRIPT_NAME'] ?? ''), MODX_CONNECTORS_URL) === 0) {
+                    // Админка: исключение дало бы пустой ответ 500, причину видно только из JSON.
+                    while (ob_get_level()) {
+                        ob_end_clean();
+                    }
+                    header('Content-Type: application/json; charset=UTF-8');
+                    exit(json_encode(['success' => false, 'message' => $stop, 'total' => 0, 'data' => [], 'object' => []], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                }
+                throw new RuntimeException('MIGXPageConfigurator: ' . $stop);
             }
         }
         $log('Файлы сайта сохранены: ' . count($copy) . ' шт. в ' . $backup);

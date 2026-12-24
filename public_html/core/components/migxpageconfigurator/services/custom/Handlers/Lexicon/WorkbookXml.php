@@ -22,7 +22,6 @@ final class WorkbookXml
     private const DECLARATION    = '/^<\?xml\s+version\s*=\s*(["\'])1\.\d\1'
         . '(\s+encoding\s*=\s*(["\'])(utf-8|us-ascii)\3)?(\s+standalone\s*=\s*(["\'])(yes|no)\6)?\s*\?>/i';
 
-    private WorkbookLimits $limits;
     private \XMLReader $xml;
     private int $bytes = 0;
     private int $nodes = 0; // вместе с атрибутами
@@ -36,10 +35,9 @@ final class WorkbookXml
     /** @param resource $stream */
     public function __construct(WorkbookLimits $limits, $stream)
     {
-        $this->limits = $limits;
         $file         = tmpfile();
         if ($file === false) {
-            WorkbookLimits::fail('нет места для временного файла');
+            WorkbookLimits::fail('no_space');
         }
         $this->file = $file;
         while (!feof($stream)) {
@@ -50,14 +48,14 @@ final class WorkbookXml
             $this->bytes += strlen($chunk);
             $limits->addBytes(strlen($chunk));
             if (fwrite($file, $chunk) !== strlen($chunk)) {
-                WorkbookLimits::fail('нет места для временного файла');
+                WorkbookLimits::fail('no_space');
             }
         }
         $this->checkSource();
         libxml_clear_errors();
         $this->xml = new \XMLReader();
         if (!$this->xml->open(stream_get_meta_data($file)['uri'], null, LIBXML_NONET)) {
-            WorkbookLimits::fail('файл внутри книги не читается');
+            WorkbookLimits::fail('part_unreadable');
         }
     }
 
@@ -95,7 +93,7 @@ final class WorkbookXml
     {
         $read = $this->xml->read();
         if ((!$read || ++$this->nodes % self::ERRORS_EVERY === 0) && libxml_get_last_error() !== false) {
-            WorkbookLimits::fail('файл внутри книги повреждён');
+            WorkbookLimits::fail('part_broken');
         }
         if ($read && ($this->xml->nodeType === \XMLReader::ELEMENT || $this->xml->nodeType === \XMLReader::PI)) {
             $this->name($this->xml->name);
@@ -126,7 +124,7 @@ final class WorkbookXml
         $this->names[$name] = 1;
         $this->namesSize   += strlen($name);
         if (count($this->names) > self::MAX_NAMES || $this->namesSize > self::MAX_NAMES_SIZE) {
-            WorkbookLimits::fail('слишком много разных имён в файле');
+            WorkbookLimits::fail('many_names');
         }
     }
 
@@ -175,12 +173,12 @@ final class WorkbookXml
             $this->checkTags(substr($rest, 0, (int)$last));
             $rest = substr($rest, (int)$last);
             if (strlen($rest) > self::MAX_TOKEN) {
-                WorkbookLimits::fail('слишком длинный тег или текст');
+                WorkbookLimits::fail('long_tag');
             }
         }
         $this->checkTags($rest);
         if ($first) {
-            WorkbookLimits::fail('пустой файл внутри книги');
+            WorkbookLimits::fail('part_empty');
         }
     }
 
@@ -188,7 +186,7 @@ final class WorkbookXml
     {
         $chunk = strncmp($chunk, "\xEF\xBB\xBF", 3) === 0 ? substr($chunk, 3) : $chunk;
         if (preg_match('/^<\?xml\s/i', $chunk) ? !preg_match(self::DECLARATION, $chunk) : !preg_match('/^\s*</', $chunk)) {
-            WorkbookLimits::fail('неподдерживаемая кодировка или формат файла');
+            WorkbookLimits::fail('bad_format');
         }
         return $chunk;
     }
@@ -196,14 +194,14 @@ final class WorkbookXml
     private function checkTags(string $text): void
     {
         if (strpos($text, "\0") !== false) {
-            WorkbookLimits::fail('неподдерживаемая кодировка');
+            WorkbookLimits::fail('bad_encoding');
         }
         if (preg_match('/<!(?!--)/', $text) !== 0) {
-            WorkbookLimits::fail('в файле есть описание DTD или CDATA');
+            WorkbookLimits::fail('dtd');
         }
         $attributes = '/<[^<>"\']*+(?:(?:"[^"<]*+"|\'[^\'<]*+\')[^<>"\']*+){' . (self::MAX_ATTRIBUTES + 1) . '}/';
         if (preg_match($attributes, $text) !== 0) {
-            WorkbookLimits::fail('слишком много атрибутов');
+            WorkbookLimits::fail('many_attributes');
         }
     }
 }

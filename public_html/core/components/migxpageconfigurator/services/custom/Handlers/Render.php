@@ -427,7 +427,9 @@ class Render extends Base
             // путём (при mpc_edit_mode каттер не режет data-mpc-* в base/_unstatic).
             $chunk = $this->getSectionChunkBinding($section);
 
-            $tmp = $this->pdo->parseChunk($chunk, $this->fenomGuard->protect($section)); // парсим чанк
+            $tmp = FenomDataGuard::firstPass(function () use ($chunk, $section) {
+                return $this->pdo->parseChunk($chunk, $this->fenomGuard->protect($section)); // парсим чанк
+            });
             if ($section['is_static']) {
                 $tmp = $sets . $tmp;
             }
@@ -810,10 +812,12 @@ class Render extends Base
 
         $pathToFile = $this->properties['pdotoolsElementsPath'] . $this->properties['pathToDist'] . $resourceData['id'] . $this->properties['extension'];
         if ($this->wrapperTpl) {
-            $html = $this->pdo->parseChunk(
-                $this->wrapperTpl,
-                $this->fenomGuard->protect($resourceData, ['sections']) // секции — уже собранная разметка
-            );
+            $html = FenomDataGuard::firstPass(function () use ($resourceData) {
+                return $this->pdo->parseChunk(
+                    $this->wrapperTpl,
+                    $this->fenomGuard->protect($resourceData, ['sections']) // секции — уже собранная разметка
+                );
+            });
             $html = FenomFormatter::convertStaticHashToBrace($html);
             $html = FenomFormatter::quoteSnippetParamValues($html);
             $html = FenomDataGuard::finalize($html);
@@ -822,7 +826,7 @@ class Render extends Base
                 : $this->fenomGuard->neutralize(['content' => (string)$resourceData['content']])['content'];
         }
         $html = preg_replace('/ => {(.*?)\| lexicon}/', ' => ($1| lexicon)', $html);
-        if (!file_put_contents($pathToFile, $html)) {
+        if ((string)$html === '' || !\MpcServices\Handlers\Support\AtomicFile::write($pathToFile, $html)) {
             $this->response->error(__METHOD__, 'Failed to save section file' . $pathToFile);
             return false;
         }

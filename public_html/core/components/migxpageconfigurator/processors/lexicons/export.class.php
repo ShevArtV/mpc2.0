@@ -30,7 +30,7 @@ class MigxpageconfiguratorLexiconsExportProcessor extends modProcessor
 
         $lexiconBase   = $this->modx->getOption('core_path')
             . $this->modx->getOption('mpc_lexicon_path', null, 'components/migxpageconfigurator/lexicon/');
-        $defaultLang   = $this->modx->getOption('mpc_default_language', null, 'ru');
+        $defaultLang   = \MpcServices\Handlers\Support\Languages::byDefault((string)$this->modx->getOption('mpc_default_language', null, 'ru'));
         $staticFile    = $this->modx->getOption('mpc_static_blocks_page_lexicon_filename', null, 'static');
 
         // Режим «только непереведённые»: оставляем строки, чьи ключи лежат в
@@ -40,18 +40,7 @@ class MigxpageconfiguratorLexiconsExportProcessor extends modProcessor
         $this->defaultLang      = $defaultLang;
         $this->pending          = new \MpcServices\Handlers\PendingTranslations($lexiconBase);
 
-        $requested = $this->getProperty('languages', '');
-        if ($requested !== '') {
-            $languages = array_filter(array_map('trim', explode(',', $requested)));
-        } else {
-            $langDirs  = glob($lexiconBase . '*', GLOB_ONLYDIR) ?: [];
-            $languages = array_map('basename', $langDirs);
-        }
-        usort($languages, function ($a, $b) use ($defaultLang) {
-            if ($a === $defaultLang) return -1;
-            if ($b === $defaultLang) return 1;
-            return strcmp($a, $b);
-        });
+        $languages = \MpcServices\Handlers\Support\Languages::select((string)$this->getProperty('languages', ''), $lexiconBase, $defaultLang);
 
         // Probe (лёгкий XHR из UI): считаем строки прямым чтением файлов —
         // снимок создавать не нужно, это ещё не настоящая выгрузка книги

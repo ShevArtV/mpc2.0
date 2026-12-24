@@ -101,7 +101,7 @@ class MediaDownloader
         if ($content === '') {
             return '';
         }
-        return file_put_contents($fullPath, $content) ? $path : '';
+        return \MpcServices\Handlers\Support\AtomicFile::write($fullPath, $content) ? $path : '';
     }
 
     public function downloadImage(string $attrValue, string $language = ''): string

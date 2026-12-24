@@ -44,7 +44,6 @@
 
 # MPC: vendor and generated files
 /public_html/core/components/migxpageconfigurator/services/vendor/
-/public_html/core/components/migxpageconfigurator/services/composer.lock
 /public_html/core/components/migxpageconfigurator/services/composer.phar
 /public_html/core/components/migxpageconfigurator/services/logs/
 /public_html/core/components/migxpageconfigurator/services/.phpunit.result.cache
@@ -95,3 +94,7 @@
 # Рабочие отчёты code review — не в репозиторий
 CODE-REVIEW*.md
 .mpc-lexicon.lock
+
+# Инструменты проверки (composer install в корне)
+/vendor/
+/.phpunit.cache

@@ -58,4 +58,10 @@ class PackageFilesTest extends TestCase
             $this->assertSame($expected, $actual);
         }
     }
+
+    public function testDebugIsOffAfterInstall(): void
+    {
+        $settings = include dirname(__DIR__, 6) . '/_build/elements/settings.php';
+        $this->assertEmpty($settings['mpc_debug']['value']);
+    }
 }

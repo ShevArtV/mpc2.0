@@ -90,6 +90,11 @@ class TestableMediaDownloader extends MediaDownloader
         return in_array($extension, $this->testProps['downloadExtensions']) ? $extension : '';
     }
 
+    protected function getBaseDir(): string
+    {
+        return $this->baseDir;
+    }
+
     protected function getMediaSource()
     {
         return $this->noSource ? null : $this->fakeSource;
@@ -155,6 +160,15 @@ class MediaDownloaderTest extends TestCase
     {
         $d = $this->makeDownloader(['downloadExtensions' => ['jpg', 'png', 'webp']]);
         $this->assertEquals('jpg', $d->checkDownloadExtension('https://example.com/photo.jpg'));
+    }
+
+    public function testDownloadReturnsPathOnlyWhenFileIsWritten(): void
+    {
+        $d = $this->makeDownloader();
+        $this->assertSame('/a.jpg', $d->download('https://example.com/a.jpg', '/a.jpg'));
+        $this->assertSame('fake-image-content', file_get_contents($this->tmpDir . '/a.jpg'));
+        $long = '/' . str_repeat('a', 300) . '.jpg';
+        $this->assertSame('', $d->download('https://example.com/a.jpg', $long), 'имя длиннее предела файловой системы');
     }
 
     public function testCheckDownloadExtensionReturnsEmptyForDisallowed(): void

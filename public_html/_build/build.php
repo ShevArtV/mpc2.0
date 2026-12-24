@@ -692,6 +692,30 @@ class modExtraPackage
      * @return modPackageBuilder
      */
     /**
+     * Копия vendor только с рантайм-зависимостями: в архив он входит одним каталогом.
+     */
+    private function runtimeVendor(string $source, array $keep): string
+    {
+        $temp   = sys_get_temp_dir() . '/' . uniqid('mpc-build-', true);
+        $target = $temp . '/vendor';
+        $cache  = $this->modx->getCacheManager();
+        register_shutdown_function(static function () use ($cache, $temp) {
+            $cache->deleteTree($temp, ['deleteTop' => true, 'skipDirs' => false, 'extensions' => []]);
+        });
+        if (!mkdir($target, 0755, true)) {
+            throw new RuntimeException('Сборка остановлена: не создан каталог ' . $target);
+        }
+        foreach ($keep as $item) {
+            $path = $source . '/' . $item;
+            $done = is_dir($path) ? $cache->copyTree($path, $target . '/' . $item) : copy($path, $target . '/' . $item);
+            if (!$done) {
+                throw new RuntimeException('Сборка остановлена: не скопирован ' . $path);
+            }
+        }
+        return $target;
+    }
+
+    /**
      * Гарантирует, что services/vendor/composer/*-autoload не ссылается на
      * dev-зависимости, которые не попадают в transport-пакет. Предпочтительно
      * перегенерировать autoload через composer без dev; если composer недоступен
@@ -809,16 +833,10 @@ class modExtraPackage
                     }
                     $sPath = $path . '/' . $sItem;
                     if ($sItem === 'vendor' && is_dir($sPath)) {
-                        $vendorTarget = "return MODX_CORE_PATH . 'components/" . $name . "/services/vendor/';";
-                        foreach (scandir($sPath) as $vItem) {
-                            if (!in_array($vItem, $vendorKeep, true)) {
-                                continue;
-                            }
-                            $vehicle->resolve('file', [
-                                'source' => $sPath . '/' . $vItem,
-                                'target' => $vendorTarget,
-                            ]);
-                        }
+                        $vehicle->resolve('file', [
+                            'source' => $this->runtimeVendor($sPath, $vendorKeep),
+                            'target' => $servicesTarget,
+                        ]);
                         continue;
                     }
                     $vehicle->resolve('file', [

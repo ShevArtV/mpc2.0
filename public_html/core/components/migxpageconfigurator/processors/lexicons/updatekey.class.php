@@ -81,7 +81,7 @@ class MigxpageconfiguratorLexiconsUpdatekeyProcessor extends modProcessor
         // Ввод перевода для неосновного языка снимает ключ с реестра
         // непереведённых (подход «явный pending-list» для экспорта). Пустое
         // значение = ещё не переведено → оставляем в pending.
-        $defaultLang = $this->modx->getOption('mpc_default_language', null, 'ru');
+        $defaultLang = \MpcServices\Handlers\Support\Languages::byDefault((string)$this->modx->getOption('mpc_default_language', null, 'ru'));
         if ($lang !== $defaultLang && $value !== '') {
             $corePath = $this->modx->getOption('migxpageconfigurator_core_path', null,
                 $this->modx->getOption('core_path') . 'components/migxpageconfigurator/');

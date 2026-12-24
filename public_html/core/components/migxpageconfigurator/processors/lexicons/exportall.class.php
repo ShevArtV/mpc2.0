@@ -21,20 +21,9 @@ class MigxpageconfiguratorLexiconsExportallProcessor extends modProcessor
 
         $lexiconBase = $this->modx->getOption('core_path')
             . $this->modx->getOption('mpc_lexicon_path', null, 'components/migxpageconfigurator/lexicon/');
-        $defaultLang = $this->modx->getOption('mpc_default_language', null, 'ru');
+        $defaultLang = \MpcServices\Handlers\Support\Languages::byDefault((string)$this->modx->getOption('mpc_default_language', null, 'ru'));
 
-        $requestedLangs = $this->getProperty('languages', '');
-        if ($requestedLangs !== '') {
-            $languages = array_filter(array_map('trim', explode(',', $requestedLangs)));
-        } else {
-            $langDirs  = glob($lexiconBase . '*', GLOB_ONLYDIR) ?: [];
-            $languages = array_map('basename', $langDirs);
-        }
-        usort($languages, function ($a, $b) use ($defaultLang) {
-            if ($a === $defaultLang) return -1;
-            if ($b === $defaultLang) return 1;
-            return strcmp($a, $b);
-        });
+        $languages = \MpcServices\Handlers\Support\Languages::select((string)$this->getProperty('languages', ''), $lexiconBase, $defaultLang);
 
         $requested   = $this->getProperty('filenames', '');
         $systemFiles = ['default', 'properties', 'setting'];

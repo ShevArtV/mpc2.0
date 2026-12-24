@@ -1,6 +1,30 @@
 <?php
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
+require_once dirname(__DIR__, 6) . '/vendor/autoload.php'; // инструменты: composer install в корне
+
+// Временные файлы тестов лежат в своём каталоге и удаляются вместе с процессом.
+(static function (): void {
+    $dir = (getenv('TMPDIR') ?: '/tmp') . '/mpc_tests_' . getmypid();
+    if (!@mkdir($dir)) {
+        return;
+    }
+    putenv('TMPDIR=' . $dir);
+    $owner = getmypid();
+    register_shutdown_function(static function () use ($dir, $owner): void {
+        if (getmypid() !== $owner) {
+            return;
+        }
+        $files = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($files as $file) {
+            $file->isDir() && !$file->isLink() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($dir);
+    });
+})();
 
 // В рантайме MODX определяет MODX_CORE_PATH сам; в юнит-окружении его нет.
 // Указываем во временную папку — код, который его использует (напр.

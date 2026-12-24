@@ -61,11 +61,9 @@ class OrphanRegistry
         if (!is_dir($dir)) {
             \MpcServices\Handlers\Support\Dir::make($dir);
         }
-        file_put_contents(
-            $p,
-            (string)json_encode($entries, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
-            LOCK_EX
-        );
+        if (!\MpcServices\Handlers\Support\AtomicFile::write($p, (string)json_encode($entries, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT))) {
+            throw new \RuntimeException(\MpcServices\Handlers\Support\Texts::get('mpc_err_file_write', ['path' => $p]));
+        }
     }
 
     /**

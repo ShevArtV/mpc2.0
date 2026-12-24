@@ -84,7 +84,9 @@ class LexiconSync
             $content .= '$_lang[' . var_export((string)$k, true) . '] = '
                 . var_export((string)$v, true) . ';' . PHP_EOL;
         }
-        file_put_contents($file, $content, LOCK_EX);
+        if (!\MpcServices\Handlers\Support\AtomicFile::write($file, $content)) {
+            throw new \RuntimeException(\MpcServices\Handlers\Support\Texts::get('mpc_err_file_write', ['path' => $file]));
+        }
     }
 
     /**

@@ -118,8 +118,8 @@ class SectionFileWriter
         if ($isStatic) {
             // Создаём _unstatic-вариант: ## → { (standalone) или $var (внутри Fenom-блока)
             $content = file_get_contents($sectionsDir . $fileName);
-            if (file_put_contents($unstaticFilePath, $this->convertStaticToUnstatic($content)) === false) {
-                throw new \RuntimeException('Не удалось записать _unstatic-файл: ' . $unstaticFilePath);
+            if (!\MpcServices\Handlers\Support\AtomicFile::write($unstaticFilePath, $this->convertStaticToUnstatic($content))) {
+                throw new \RuntimeException(\MpcServices\Handlers\Support\Texts::get('mpc_err_file_write', ['path' => $unstaticFilePath]));
             }
         } elseif (file_exists($unstaticFilePath)) {
             // Секция больше не статичная — _unstatic не нужен
@@ -314,8 +314,8 @@ class SectionFileWriter
             $output = str_replace('##', '{', $output);
         }
 
-        if (file_put_contents($pathToFile, $output) === false) {
-            throw new \RuntimeException('Не удалось записать файл секции/чанка: ' . $pathToFile);
+        if (!\MpcServices\Handlers\Support\AtomicFile::write($pathToFile, $output)) {
+            throw new \RuntimeException(\MpcServices\Handlers\Support\Texts::get('mpc_err_file_write', ['path' => $pathToFile]));
         }
     }
 

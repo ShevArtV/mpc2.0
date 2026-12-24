@@ -4,7 +4,6 @@ use MpcServices\Mpc;
 /**
  * @author Arthur Shevchenko (https://t.me/ShevArtV)
  * @var \modX $modx
- * @var string|null $lang_key
  * @var string $section_name
  */
 $corePath = $modx->getOption('core_path', '', MODX_CORE_PATH);
@@ -12,12 +11,7 @@ $corePath = $modx->getOption('core_path', '', MODX_CORE_PATH);
 require_once $corePath . 'components/migxpageconfigurator/services/vendor/autoload.php';
 $Mpc = Mpc::instance($modx);
 
-$config = '';
-if ($lang_key) {
-    $config = $Mpc->render->getPolylangTVById($Mpc->render->properties['staticBlocksPageId'], $lang_key, $Mpc->render->properties['commonConfigTvId']);
-} else {
-    $config = $Mpc->render->getTVById($Mpc->render->properties['staticBlocksPageId'], $Mpc->render->properties['commonConfigTvId']);
-}
+$config = $Mpc->render->getTVById($Mpc->render->properties['staticBlocksPageId'], $Mpc->render->properties['commonConfigTvId']);
 
 if ($config) {
     $config = json_decode($config, 1);

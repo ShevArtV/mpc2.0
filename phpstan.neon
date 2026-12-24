@@ -1,0 +1,31 @@
+# Статический анализ пакета целиком: код, элементы, коннекторы, резолверы.
+# Запуск — composer install в корне, затем composer analyse.
+parameters:
+    level: 5
+    phpVersion: 70400
+    paths:
+        - public_html/core/components/migxpageconfigurator/services/custom
+        - public_html/core/components/migxpageconfigurator/elements
+        - public_html/core/components/migxpageconfigurator/processors
+        - public_html/core/components/migxpageconfigurator/console
+        - public_html/core/components/migxpageconfigurator/controllers
+        - public_html/core/components/migxpageconfigurator/services/exclude_lexicons.inc.php
+        - public_html/assets/components/migxpageconfigurator
+        - public_html/_build/resolvers
+        - public_html/_build/elements
+    excludePaths:
+        analyseAndScan:
+            - */.phpunit.cache/*
+    scanDirectories:
+        - vendor/modx/revolution/core/model/modx
+        - vendor/modx/revolution/core/xpdo
+        - public_html/core/components/migxpageconfigurator/services/vendor/openspout
+        - public_html/core/components/migxpageconfigurator/services/vendor/imangazaliev
+    scanFiles:
+        - phpstan-fenom.php
+    bootstrapFiles:
+        - phpstan-bootstrap.php
+    ignoreErrors:
+        # Пути ядра MODX известны только на установленном сайте.
+        - identifier: requireOnce.fileNotFound
+        - identifier: includeOnce.fileNotFound

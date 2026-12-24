@@ -52,6 +52,7 @@ class Mpc
     public function __construct(\modX $modx)
     {
         $this->modx = $modx;
+        Handlers\Support\Texts::useModx($modx);
         $this->initialize();
     }
 
@@ -396,9 +397,11 @@ class Mpc
 
     private function getLexiconFilenames(int $rid, int $templateId): array
     {
+        // Ключи задаёт грабер только при включённых лексиконах (mpc_use_lexicons);
+        // при выключенных — пусто (?? '') и отфильтруется ниже.
         $names = [];
-        $names[] = $this->grabber->properties['staticBlocksPageLexiconFilename'];
-        $names[] = $this->grabber->properties['contactsPageLexiconFilename'];
+        $names[] = $this->grabber->properties['staticBlocksPageLexiconFilename'] ?? '';
+        $names[] = $this->grabber->properties['contactsPageLexiconFilename'] ?? '';
         if ($parentResourceId = $this->getParentResourceId($templateId)) {
             if ($parentResourceId !== $rid) {
                 $names[] = $this->grabber->getResourceIdentifierById($parentResourceId);

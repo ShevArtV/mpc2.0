@@ -3,7 +3,7 @@
 return [
     'mpc_debug' => [
         'xtype' => 'combo-boolean',
-        'value' => true,
+        'value' => false,
         'area' => 'mpc_general',
     ],
     // Пропуск нарезки (Grabber+Cutter+Render) при сохранении ресурса, если её входы

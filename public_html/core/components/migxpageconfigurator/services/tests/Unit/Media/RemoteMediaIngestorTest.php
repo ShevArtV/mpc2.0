@@ -116,6 +116,31 @@ class RemoteMediaIngestorTest extends TestCase
         $this->assertTrue($i->isSafeUrl('https://1.1.1.1/a.png'));
     }
 
+    public function testCheckedAddressIsPinnedForBothPorts(): void
+    {
+        $ingestor = $this->ingestor();
+        $class    = new \ReflectionClass(RemoteMediaIngestor::class);
+        $safe     = $class->getProperty('safeIp');
+        $safe->setAccessible(true);
+        $safe->setValue($ingestor, ['example.com' => '93.184.216.34']);
+        $pins = $class->getMethod('curlResolveOpt');
+        $pins->setAccessible(true);
+        $this->assertSame(
+            [CURLOPT_RESOLVE => ['example.com:80:93.184.216.34', 'example.com:443:93.184.216.34']],
+            $pins->invoke($ingestor, 'https://Example.com/a.jpg')
+        );
+        $this->assertSame([], $pins->invoke($ingestor, 'https://other.example/a.jpg'));
+    }
+
+    public function testUnusualPortAndLoginAreRejected(): void
+    {
+        $i = $this->ingestor();
+        foreach (['http://8.8.8.8:22/a.jpg', 'https://8.8.8.8:8443/a.jpg', 'http://u@8.8.8.8/a.jpg', 'http://u:p@8.8.8.8/a.jpg'] as $url) {
+            $this->assertFalse($i->isSafeUrl($url), $url);
+        }
+        $this->assertTrue($i->isSafeUrl('https://8.8.8.8:443/a.jpg'));
+    }
+
     public function testIsSafeUrlRejectsGarbage(): void
     {
         $i = $this->ingestor();

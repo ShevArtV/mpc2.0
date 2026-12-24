@@ -41,6 +41,9 @@ class FenomDataGuard
     /** Те же символы, записанные в JSON последовательностями: `{ # $ ( = > |` и обратная косая. */
     private const JSON_ESCAPES = '/(?<!\\\\)((?:\\\\\\\\)*+)\\\\u00(7b|23|24|28|3d|3e|7c|5c)/i';
 
+    /** Сколько первых проходов (шаблон секции, обёртка) сейчас выполняется: их результат разбирается ещё раз. */
+    private static int $passes = 0;
+
     /** @var array<string,true> поля, где Fenom разрешён настройкой */
     private array $allowed = [];
 
@@ -74,6 +77,33 @@ class FenomDataGuard
         return $data;
     }
 
+    /** Первый проход шаблона: внутри него защищается и то, что шаблон раскодировал сам. */
+    public static function firstPass(callable $render)
+    {
+        self::$passes++;
+        try {
+            return $render();
+        } finally {
+            self::$passes--;
+        }
+    }
+
+    /**
+     * Результат модификатора, который меняет запись значения (раскодирует, достаёт из словаря):
+     * защита исходного значения на него не распространяется. Вне первого прохода не меняется.
+     *
+     * @param mixed $value
+     * @return mixed
+     */
+    public static function decoded($value)
+    {
+        if (self::$passes === 0 || (!is_string($value) && !is_array($value))) {
+            return $value;
+        }
+        $guard = new self();
+        return is_array($value) ? $guard->protectKeys($guard->protect($value)) : $guard->protectValue($value);
+    }
+
     /** Данные для прямого вывода: без меток, сразу в безопасном виде. */
     public function neutralize(array $data): array
     {
@@ -105,7 +135,8 @@ class FenomDataGuard
         if (strpbrk($value, '{#$\\|(=>') === false && !preg_match(self::ANY, $value)) {
             return $value;
         }
-        $value = (string)preg_replace(self::ANY, '', $value); // чужих меток в данных быть не может
+        // Раскодированное шаблоном значение уже размечено: скобка возвращается, спутники ставятся заново.
+        $value = (string)preg_replace(self::ANY, '', str_replace(self::OPEN, '{', $value));
 
         // JSON: разметкой могут быть только его строки, структура нужна шаблонам.
         if (($value[0] ?? '') === '{' || ($value[0] ?? '') === '[') {
@@ -134,11 +165,11 @@ class FenomDataGuard
             return $value; // цвет: шаблоны сравнивают его со строкой
         }
         $keep  = [];
-        $value = (string)preg_replace_callback(self::LEXICON_KEY, static function ($m) use (&$keep) {
+        $value = preg_replace_callback(self::LEXICON_KEY, static function ($m) use (&$keep) {
             $token        = "\x02MPCLEX" . count($keep) . "\x03";
             $keep[$token] = $m[0];
             return $token;
-        }, $value);
+        }, $value) ?? $value; // null — не UTF-8: ключа лексикона там нет, значение не теряем
         $value = (string)preg_replace(self::OPERATORS, self::MARK . '$0', $value);
         $value = str_replace(['{', '#'], [self::OPEN, self::MARK . '#'], $value);
 

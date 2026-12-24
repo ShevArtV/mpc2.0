@@ -60,11 +60,12 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
 
         $this->lexiconBase   = $this->modx->getOption('core_path')
             . $this->modx->getOption('mpc_lexicon_path', null, 'components/migxpageconfigurator/lexicon/');
-        $this->defaultLang   = $this->modx->getOption('mpc_default_language', null, 'ru');
+        $this->defaultLang   = \MpcServices\Handlers\Support\Languages::byDefault((string)$this->modx->getOption('mpc_default_language', null, 'ru'));
         $this->staticFile    = $this->modx->getOption('mpc_static_blocks_page_lexicon_filename', null, 'static');
         $this->allowedTags   = trim($this->modx->getOption('mpc_allowed_tags', null, ''));
         $this->allowModxTags = (bool)$this->modx->getOption('mpc_allow_modx_tags', null, false);
 
+        \MpcServices\Handlers\Support\Texts::useModx($this->modx);
         $this->answerFatal();
         if (function_exists('set_time_limit')) {
             @set_time_limit(60);
@@ -87,7 +88,9 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
     private function answerFatal(): void
     {
         $this->spare = str_repeat(' ', 262144);
-        register_shutdown_function(function (): void {
+        // Текст готовится заранее: после нехватки памяти словарь уже не загрузить.
+        $tooBig = \MpcServices\Handlers\Support\Texts::get('mpc_book_rejected', ['reason' => \MpcServices\Handlers\Support\Texts::get('mpc_book_too_big')]);
+        register_shutdown_function(function () use ($tooBig): void {
             $error = error_get_last();
             if ($this->spare === null || !$error || !($error['type'] & (E_ERROR | E_CORE_ERROR | E_COMPILE_ERROR))) {
                 return;
@@ -104,7 +107,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
             header('Content-Type: application/json; charset=UTF-8');
             echo json_encode([
                 'success' => false,
-                'message' => 'Книга не принята: слишком большая для этого сервера, разделите её на части',
+                'message' => $tooBig,
                 'total' => 0, 'data' => [], 'object' => [],
             ], JSON_UNESCAPED_UNICODE);
         });
@@ -202,7 +205,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         }
 
         if (empty($plan)) {
-            return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file'));
+            \MpcServices\Handlers\Lexicon\WorkbookLimits::fail('no_rows');
         }
 
         $preview = [
@@ -254,7 +257,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         }
         $stored = $this->tmpDir() . $token;
         if (!is_file($stored)) {
-            return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file'));
+            return $this->failure($this->modx->lexicon('mpc_err_import_expired'));
         }
         $this->stored = $stored;
 
@@ -284,7 +287,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         $desired    = $this->service()->desiredFromPlan($sheetsPlan, $byId);
         unset($sheetsPlan);
         if (empty($desired)) {
-            return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file'));
+            \MpcServices\Handlers\Lexicon\WorkbookLimits::fail('no_rows');
         }
 
         $applied = $this->service()->importBook($desired, $snapshotId, $this->resolutions());

@@ -104,7 +104,7 @@ final class WorkbookTree
                     $name  = $xml->localName;
                     if ($depth === 0) {
                         if (!isset($roots[$name])) {
-                            WorkbookLimits::fail('неизвестный вид листа или справочника');
+                            WorkbookLimits::fail('unknown_sheet');
                         }
                         $path[0] = $name === 'sst' ? 'sst' : self::FREE;
                         break;
@@ -127,7 +127,7 @@ final class WorkbookTree
                     break;
                 default:
                     if ($this->item !== null) {
-                        WorkbookLimits::fail('посторонняя запись в ячейке');
+                        WorkbookLimits::fail('foreign_text');
                     }
             }
         }
@@ -144,13 +144,13 @@ final class WorkbookTree
                 return self::LEAF; // привязка элемента управления; разбор примет её за пустую строку
             }
             if ($name === 'c' || $name === 'worksheet' || (($name === 'dimension' || $name === 'sheetData') && $depth !== 1)) {
-                WorkbookLimits::fail('неизвестное устройство листа, тег ' . $name);
+                WorkbookLimits::fail('unknown_tag', ['tag' => $name]);
             }
             $this->table = $this->table || $name === 'sheetData';
             return $name === 'sheetData' ? $name : self::FREE;
         }
         if ($parent === self::ANY ? isset(self::RESERVED[$name]) : !isset(self::CHILDREN[$parent][$name])) {
-            WorkbookLimits::fail('посторонний тег ' . substr($name, 0, 40) . ' в ячейке или строке');
+            WorkbookLimits::fail('foreign_tag', ['tag' => substr($name, 0, 40)]);
         }
         return $parent === self::ANY || $name === 'ext' ? self::ANY : $name;
     }
@@ -185,7 +185,7 @@ final class WorkbookTree
         $this->nodes += $nodes;
         $this->text  += $text;
         if ($this->nodes > self::MAX_ITEM_NODES) {
-            WorkbookLimits::fail('слишком сложное оформление в ячейке');
+            WorkbookLimits::fail('complex_cell');
         }
     }
 
@@ -196,7 +196,7 @@ final class WorkbookTree
         $this->limits->addWork(intdiv($this->texts * $this->nodes, self::SEARCH_SHARE));
         if (!$shared) {
             if ($this->type === 'd' && $this->value > self::MAX_DATE) {
-                WorkbookLimits::fail('неверная дата в ячейке');
+                WorkbookLimits::fail('bad_date');
             }
             $this->reading += $this->nodes === 1 ? self::READING_EMPTY : self::READING[$this->type] ?? self::READING_OTHER;
         }
@@ -231,14 +231,14 @@ final class WorkbookTree
         $this->checkColumn();
         // Ячейки с одним адресом тоже разбираются каждая.
         if (++$this->filled > self::MAX_COLUMN) {
-            WorkbookLimits::fail('слишком много ячеек в строке');
+            WorkbookLimits::fail('wide_row');
         }
     }
 
     private function checkColumn(): void
     {
         if ($this->column > self::MAX_COLUMN) {
-            WorkbookLimits::fail('слишком много столбцов');
+            WorkbookLimits::fail('many_columns');
         }
     }
 
@@ -253,7 +253,7 @@ final class WorkbookTree
             return '';
         }
         if (!preg_match($format, $value)) {
-            WorkbookLimits::fail('неверная запись ' . $name . ' в листе');
+            WorkbookLimits::fail('bad_attribute', ['name' => $name]);
         }
         return $value;
     }

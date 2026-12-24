@@ -69,12 +69,24 @@ if ($action === xPDOTransport::ACTION_INSTALL) {
 } else {
     $alias = trim((string)$modx->getOption('mpc_contacts_page_alias', null, ''));
 }
-if ($alias === '') {
+$named = $alias !== '';
+if (!$named) {
     $alias = 'contacts';
 }
 
 // --- 2. резолвим/создаём ресурс контактов и определяем целевой шаблон ----
-$contacts = $modx->getObject('modResource', ['alias' => $alias]);
+// Страницу могли переименовать: настройка с её ID главнее псевдонима. Исключение — псевдоним,
+// указанный в форме установки. Страницы других контекстов берутся только по указанному псевдониму.
+$byId = static function (string $key) use ($modx) {
+    $setting = $modx->getObject('modSystemSetting', ['key' => $key]);
+    $id      = $setting ? (int)$setting->get('value') : 0;
+    return $id ? $modx->getObject('modResource', ['id' => $id]) : null;
+};
+$contacts = $action === xPDOTransport::ACTION_INSTALL && $named ? null : $byId('mpc_contacts_page_id');
+$contacts = $contacts ?: $modx->getObject('modResource', ['alias' => $alias, 'context_key' => 'web']);
+if (!$contacts && $named) {
+    $contacts = $modx->getObject('modResource', ['alias' => $alias]);
+}
 $bindTemplateId = 0;
 
 if ($contacts) {
@@ -113,9 +125,12 @@ if ($contacts) {
 }
 
 // --- 3. page-types: шаблон «Пустой шаблон» (как раньше) ------------------
-$page_types = $modx->getObject('modResource', ['alias' => 'page-types']);
+$page_types = $byId('mpc_static_block_page_id');
+if (!$page_types || $page_types->get('class_key') !== 'mpcTypeCollection') {
+    $page_types = $modx->getObject('modResource', ['class_key' => 'mpcTypeCollection']);
+}
 $tmpl_empty = $modx->getObject('modTemplate', ['templatename' => 'Пустой шаблон']);
-if ($page_types && $tmpl_empty) {
+if ($page_types && $tmpl_empty && !$page_types->get('template')) {
     $page_types->set('template', $tmpl_empty->get('id'));
     $page_types->save();
 }
@@ -152,7 +167,8 @@ $settings = $modx->getIterator('modSystemSetting', [
     ]
 ]);
 foreach ($settings as $setting) {
-    if ($setting->get('value')) {
+    $isPage = in_array($setting->get('key'), ['mpc_static_block_page_id', 'mpc_contacts_page_id'], true);
+    if ($setting->get('value') && (!$isPage || $byId($setting->get('key')))) {
         continue;
     }
     switch ($setting->get('key')) {

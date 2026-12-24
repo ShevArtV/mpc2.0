@@ -1,7 +1,7 @@
 <?php
 
 $_lang['setting_mpc_debug'] = 'Включить логирование (mxLogger)?';
-$_lang['setting_mpc_debug_desc'] = 'Операционные/отладочные записи пишутся в mxLogger (если установлен). По умолчанию: Да.';
+$_lang['setting_mpc_debug_desc'] = 'Операционные/отладочные записи пишутся в mxLogger (если установлен). По умолчанию: Нет.';
 $_lang['setting_mpc_skip_unchanged_cut'] = 'Пропускать нарезку при неизменённых данных?';
 $_lang['setting_mpc_skip_unchanged_cut_desc'] = 'При сохранении ресурса нарезка (Grabber/Cutter/Render) пропускается, если HTML-файл типа, конфиги секций, словари и настройки не менялись с прошлого прогона. Отпечаток лежит в parsed/<id>.mpcfp. По умолчанию: Да; Нет — резать при каждом сохранении.';
 $_lang['setting_mpc_log_level'] = 'Минимальный уровень логирования';
@@ -105,13 +105,62 @@ $_lang['setting_mpc_download_extensions_desc'] = 'список расширен�
 
 $_lang['mpc_err_no_file']          = 'Файл не загружен';
 $_lang['mpc_err_invalid_filetype'] = 'Допустимы только файлы .xlsx или .zip';
-$_lang['mpc_err_cannot_read_file'] = 'Не удалось прочитать файл';
+$_lang['mpc_err_cannot_read_file'] = 'Не удалось прочитать файл: он повреждён или сервер не смог его сохранить. Сохраните книгу заново; точная причина — в журнале ошибок MODX';
+$_lang['mpc_err_import_expired'] = 'Загруженной книги на сервере уже нет: она применена или удалена по сроку хранения. Загрузите книгу заново';
 $_lang['mpc_err_no_filename']      = 'Не указано имя файла';
 $_lang['mpc_err_no_lexicons']      = 'Файлы лексиконов не найдены';
 $_lang['mpc_err_zip_create']       = 'Не удалось создать ZIP-архив';
 $_lang['mpc_err_missing_params']   = 'Не указаны обязательные параметры';
 $_lang['mpc_err_invalid_lang']     = 'Недопустимый код языка';
 $_lang['mpc_err_file_not_found']   = 'Файл [[+file]] не найден, проверьте имя файла';
+
+// Отказы принять книгу импорта и ошибки записи (Handlers\Support\Texts)
+$_lang['mpc_book_rejected'] = 'Книга не принята: [[+reason]]';
+$_lang['mpc_book_no_memory'] = 'не хватает памяти сервера, разделите её на части';
+$_lang['mpc_book_too_big'] = 'слишком большая, разделите её на части';
+$_lang['mpc_book_too_complex'] = 'слишком сложная, разделите её на части';
+$_lang['mpc_book_many_sheets'] = 'слишком много листов';
+$_lang['mpc_book_many_rows'] = 'слишком много строк';
+$_lang['mpc_book_many_cells'] = 'слишком много ячеек';
+$_lang['mpc_book_much_text'] = 'слишком много текста';
+$_lang['mpc_book_no_space'] = 'нет места для временного файла';
+$_lang['mpc_book_part_unreadable'] = 'файл внутри книги не читается';
+$_lang['mpc_book_part_broken'] = 'файл внутри книги повреждён';
+$_lang['mpc_book_many_names'] = 'слишком много разных имён в файле';
+$_lang['mpc_book_long_tag'] = 'слишком длинный тег или текст';
+$_lang['mpc_book_part_empty'] = 'пустой файл внутри книги';
+$_lang['mpc_book_bad_format'] = 'неподдерживаемая кодировка или формат файла';
+$_lang['mpc_book_bad_encoding'] = 'неподдерживаемая кодировка';
+$_lang['mpc_book_dtd'] = 'в файле есть описание DTD или CDATA';
+$_lang['mpc_book_many_attributes'] = 'слишком много атрибутов';
+$_lang['mpc_book_unknown_sheet'] = 'неизвестный вид листа или справочника';
+$_lang['mpc_book_foreign_text'] = 'посторонняя запись в ячейке';
+$_lang['mpc_book_complex_cell'] = 'слишком сложное оформление в ячейке';
+$_lang['mpc_book_bad_date'] = 'неверная дата в ячейке';
+$_lang['mpc_book_wide_row'] = 'слишком много ячеек в строке';
+$_lang['mpc_book_many_columns'] = 'слишком много столбцов';
+$_lang['mpc_book_many_files'] = 'слишком много файлов в архиве';
+$_lang['mpc_book_many_books'] = 'слишком много книг в архиве';
+$_lang['mpc_book_long_row'] = 'слишком много текста в строке';
+$_lang['mpc_book_unknown_book'] = 'неизвестное устройство книги';
+$_lang['mpc_book_double_link'] = 'повторная ссылка внутри книги';
+$_lang['mpc_book_bad_link'] = 'неверная ссылка внутри книги';
+$_lang['mpc_book_sheet_no_file'] = 'лист без своего файла';
+$_lang['mpc_book_long_format'] = 'слишком длинный формат ячейки';
+$_lang['mpc_book_bad_value'] = 'неверное число или дата в ячейке';
+$_lang['mpc_book_unreadable_value'] = 'значение ячейки не читается';
+$_lang['mpc_book_unpacked_size'] = 'после распаковки файл больше [[+size]] МБ';
+$_lang['mpc_book_file_size'] = 'файл больше [[+size]] МБ';
+$_lang['mpc_book_unknown_tag'] = 'неизвестное устройство листа, тег [[+tag]]';
+$_lang['mpc_book_foreign_tag'] = 'посторонний тег [[+tag]] в ячейке или строке';
+$_lang['mpc_book_bad_attribute'] = 'неверная запись [[+name]] в листе';
+$_lang['mpc_book_no_part'] = 'нет файла [[+name]]';
+$_lang['mpc_book_zip_unreadable'] = 'архив не открывается, запакуйте книги заново';
+$_lang['mpc_book_zip_empty'] = 'в архиве нет книг .xlsx';
+$_lang['mpc_book_no_rows'] = 'в ней нет строк с переводами. В первой строке листа нужны заголовки key и коды языков, как в выгрузке словаря';
+$_lang['mpc_err_dir_create'] = 'Не удалось создать каталог [[+path]]: проверьте права на запись';
+$_lang['mpc_err_file_write'] = 'Не удалось записать [[+path]]: проверьте права и место на диске';
+$_lang['mpc_err_file_replace'] = 'Не удалось заменить [[+path]]: проверьте права на запись';
 $_lang['mpc_err_write_failed']     = 'Не удалось записать файл словаря';
 $_lang['mpc_err_lexicon_stale']    = 'Значение изменил кто-то ещё. Обновите страницу и повторите правку.';
 
