@@ -31,6 +31,21 @@ switch ($options[xPDOTransport::PACKAGE_ACTION]) {
                 'xtype' => 'textfield',
                 'area'  => 'editor',
             ],
+            'mpcve_editable_tvs' => [
+                'value' => '',
+                'xtype' => 'textfield',
+                'area'  => 'mpcve_editor',
+            ],
+            'mpcve_editable_settings' => [
+                'value' => '',
+                'xtype' => 'textfield',
+                'area'  => 'mpcve_editor',
+            ],
+            'mpcve_log_days' => [
+                'value' => '365',
+                'xtype' => 'numberfield',
+                'area'  => 'mpcve_general',
+            ],
         ];
         foreach ($newSettings as $key => $def) {
             if ($modx->getObject('modSystemSetting', $key)) {

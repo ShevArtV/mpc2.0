@@ -8,7 +8,7 @@
  * режим). «Активность» — открытие любого редактора (markActivity).
  */
 import { S, setCookie } from './state.js';
-import { api } from './api.js';
+import { api, appendPageContext } from './api.js';
 import { toast } from './dom.js';
 
 var heartbeatTimer = null;
@@ -35,6 +35,7 @@ function beaconRelease() {
     var body = new FormData();
     body.append('action', 'lock/release');
     body.append('nonce', (S.cfg && S.cfg.nonce) || ''); // CSRF-токен (как rawPost)
+    appendPageContext(body);
     body.append('resourceId', S.cfg.resourceId || 0);
     navigator.sendBeacon(S.cfg.connectorUrl, body);
 }

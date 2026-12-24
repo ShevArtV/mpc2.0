@@ -184,7 +184,8 @@ function buildToolbar() {
         (S.editing ? '<button type="button" data-mpcve="sections">☰ Секции</button>' : '') +
         (S.editing && S.cfg && S.cfg.editGlobal ? '<button type="button" data-mpcve="settings" title="Служебные настройки сайта (data-mpc-info)">⚙ Настройки</button>' : '') +
         (S.editing ? '<button type="button" data-mpcve="history" title="История изменений ресурса">🕓 История</button>' : '') +
-        '<button type="button" data-mpcve="cache" title="Очистить кэш сайта">🧹 Кэш</button>' +
+        (S.cfg.canClearCache
+            ? '<button type="button" data-mpcve="cache" title="Очистить кэш сайта">🧹 Кэш</button>' : '') +
         '<button type="button" data-mpcve="admin" title="Открыть текущий ресурс в админке">⚙ Админка</button>' +
         '<button type="button" data-mpcve="toggle"></button>';
     document.body.appendChild(bar);
@@ -218,13 +219,13 @@ function buildToolbar() {
 
     // Очистка кэша сайта (полный refresh MODX).
     var cacheBtn = bar.querySelector('[data-mpcve="cache"]');
-    cacheBtn.addEventListener('click', function () {
+    if (cacheBtn) { cacheBtn.addEventListener('click', function () {
         cacheBtn.disabled = true;
         api.post('cache/clear', {}).then(function (r) {
             toast((r && r.success) ? 'Кэш очищен' : ((r && r.message) || 'Ошибка'), !(r && r.success));
         }).catch(function () { toast('Сетевая ошибка', true); })
           .then(function () { cacheBtn.disabled = false; });
-    });
+    }); }
 
     // Открыть текущий ресурс в админке MODX (новая вкладка).
     var adminBtn = bar.querySelector('[data-mpcve="admin"]');
@@ -304,7 +305,7 @@ export function init() {
     buildToolbar();
     bindClicks();
     Promise.all([
-        api.post('fields/types', {}).then(function (res) {
+        api.post('fields/types', { resourceId: S.cfg.resourceId || 0 }).then(function (res) {
             if (res && res.success && res.data) {
                 if (res.data.fields) { S.typesMap = res.data.fields; }
                 if (res.data.tvs) { S.tvTypes = res.data.tvs; }

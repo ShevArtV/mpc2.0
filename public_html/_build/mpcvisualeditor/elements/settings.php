@@ -91,4 +91,22 @@ return [
         'value' => '',
         'area'  => 'mpcve_editor',
     ],
+    // TV сверх разметки data-mpc-tv, которые можно править с витрины (csv имён).
+    'mpcve_editable_tvs' => [
+        'xtype' => 'textfield',
+        'value' => '',
+        'area'  => 'mpcve_editor',
+    ],
+    // Системные настройки сверх разметки data-mpc-info, которые можно менять с витрины (csv).
+    'mpcve_editable_settings' => [
+        'xtype' => 'textfield',
+        'value' => '',
+        'area'  => 'mpcve_editor',
+    ],
+    // Срок хранения журнала правок, дней; 0 — без ограничения.
+    'mpcve_log_days' => [
+        'xtype' => 'numberfield',
+        'value' => 365,
+        'area'  => 'mpcve_general',
+    ],
 ];

@@ -3,7 +3,9 @@
 namespace MpcVEServices\Handlers;
 
 use MpcVEServices\Mpcve;
+use MpcVEServices\Handlers\Support\FileRules;
 use MpcVEServices\Handlers\Support\MediaLibrary;
+use MpcVEServices\Handlers\Support\SafeDownloader;
 use MpcServices\Handlers\Support\FileName;
 
 /**
@@ -151,6 +153,12 @@ class FileManagerHandler
                 'directory' => $path,
                 'context'   => FileName::CTX_FM_RENAME,
             ]);
+        if ($kind !== 'dir') {
+            $name = FileRules::renamed($path, $name);
+            if ($name === null) {
+                return $this->err($this->modx->lexicon('mpcve_err_upload_ext'));
+            }
+        }
         $ok = $kind === 'dir'
             ? $source->renameContainer($path, $name)
             : $source->renameObject($path, $name);
@@ -214,6 +222,7 @@ class FileManagerHandler
         // accept=any пропускал любое расширение → блок-лист исполняемых ОБЯЗАТЕЛЕН
         // независимо от accept; MIME содержимого тоже не должен быть скриптом.
         if (!$this->acceptExt($ext, $accept) || MediaLibrary::isBlockedName((string)$file['name'])
+            || !FileRules::isStorable($ext) || !FileRules::isPassiveContent($tmp, $ext)
             || !MediaLibrary::mimeNotExecutable($tmp)) {
             return $this->err($this->modx->lexicon('mpcve_err_upload_ext'));
         }
@@ -312,29 +321,25 @@ class FileManagerHandler
             'connectTimeout' => min(10, max(1, $timeout)),
         ]);
 
+        $loader  = new SafeDownloader($maxBytes, $timeout);
+        $content = $loader->fetch($url);
+        if ($content === null || $content === '') {
+            return $this->err($this->urlErrLexicon($loader->error));
+        }
+
         // Расширение: из имени в URL; если нет/не подходит под accept — по Content-Type
-        // (HEAD), ограничив допустимыми для accept расширениями редактора.
-        $urlPath  = (string)(parse_url($url, PHP_URL_PATH) ?: $url);
+        // ответа, ограничив допустимыми для accept расширениями редактора.
+        $urlPath  = (string)(parse_url($url, PHP_URL_PATH) ?: '');
         $origBase = (string)pathinfo($urlPath, PATHINFO_FILENAME);
         $ext      = MediaLibrary::extOf($urlPath);
-        if ($ext === '' || !$this->acceptExt($ext, $accept)) {
-            $detected = $ingestor->detectExtensionByContentType(
-                $url,
-                $this->acceptExtList($accept),
-                \MpcServices\Handlers\Media\RemoteMediaIngestor::loadMimeToExt($this->modx)
-            );
-            if ($detected !== '') {
-                $ext = $detected;
-            }
+        if ($ext === '' || !$this->acceptExt($ext, $accept) || !FileRules::isStorable($ext)) {
+            $ext = $this->extByContentType($loader->contentType, $accept);
         }
-        if ($ext === '' || !$this->acceptExt($ext, $accept) || MediaLibrary::isBlockedName('x.' . $ext)) {
+        if ($ext === '' || !$this->acceptExt($ext, $accept) || !FileRules::isStorable($ext)
+            || MediaLibrary::isBlockedName('x.' . $ext) || FileRules::isActiveType($loader->contentType, $ext)) {
             return $this->err($this->modx->lexicon('mpcve_err_upload_ext'));
         }
 
-        $content = $ingestor->fetch($url);
-        if ($content === '') {
-            return $this->err($this->urlErrLexicon($ingestor->getLastError()));
-        }
         if (!$ingestor->isAllowedContent($content)) {
             return $this->err($this->modx->lexicon('mpcve_err_upload_ext'));
         }
@@ -345,7 +350,7 @@ class FileManagerHandler
         try {
             file_put_contents($tmp, $content);
 
-            if (!MediaLibrary::mimeNotExecutable($tmp)) {
+            if (!MediaLibrary::mimeNotExecutable($tmp) || !FileRules::isPassiveContent($tmp, $ext)) {
                 return $this->err($this->modx->lexicon('mpcve_err_upload_ext'));
             }
             $typeKey = MediaLibrary::typeKeyOfExt($ext);
@@ -430,19 +435,25 @@ class FileManagerHandler
         return $base . '-' . uniqid() . '.' . $ext;
     }
 
-    /** Код ошибки скачивания RemoteMediaIngestor → лексикон для тоста. */
+    /** Расширение по Content-Type ответа среди допустимых для accept; '' — не определить. */
+    private function extByContentType(string $contentType, string $accept): string
+    {
+        $mime = strtolower(trim(explode(';', $contentType)[0]));
+        $map  = \MpcServices\Handlers\Media\RemoteMediaIngestor::loadMimeToExt($this->modx);
+        $ext  = $map[$mime] ?? '';
+        $ext  = strtolower((string)(is_array($ext) ? reset($ext) : $ext));
+        return in_array($ext, $this->acceptExtList($accept), true) ? $ext : '';
+    }
+
+    /** Код ошибки скачивания → лексикон для тоста. */
     private function urlErrLexicon(string $code): string
     {
-        switch ($code) {
-            case \MpcServices\Handlers\Media\RemoteMediaIngestor::ERR_SSRF:
-                return $this->modx->lexicon('mpcve_err_url_unsafe');
-            case \MpcServices\Handlers\Media\RemoteMediaIngestor::ERR_TOOLARGE:
-                return $this->modx->lexicon('mpcve_err_url_toolarge');
-            case \MpcServices\Handlers\Media\RemoteMediaIngestor::ERR_HTTP:
-                return $this->modx->lexicon('mpcve_err_url_http');
-            default:
-                return $this->modx->lexicon('mpcve_err_url_failed');
-        }
+        $keys = [
+            SafeDownloader::ERR_UNSAFE   => 'mpcve_err_url_unsafe',
+            SafeDownloader::ERR_TOOLARGE => 'mpcve_err_url_toolarge',
+            SafeDownloader::ERR_HTTP     => 'mpcve_err_url_http',
+        ];
+        return $this->modx->lexicon($keys[$code] ?? 'mpcve_err_url_failed');
     }
 
     /**

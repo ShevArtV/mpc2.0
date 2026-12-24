@@ -24,6 +24,21 @@ class FileRules
         ), true);
     }
 
+    /** Сервер источника сам объявил ответ страницей или скриптом (SVG — картинка). */
+    public static function isActiveType(string $contentType, string $ext): bool
+    {
+        $mime = strtolower(trim(explode(';', $contentType)[0]));
+        if (($ext === 'svg' && $mime === 'image/svg+xml') || strpos($mime, 'openxmlformats') !== false) {
+            return false;
+        }
+        foreach (self::ACTIVE_MIME as $needle) {
+            if (strpos($mime, $needle) !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Содержимое документа не выдаёт себя за страницу или скрипт. SVG чистится отдельно. */
     public static function isPassiveContent(string $file, string $ext): bool
     {

@@ -196,7 +196,8 @@ function create(container, opts) {
         (toolbarInner ? '<div class="mpcve-rte__toolbar">' + toolbarInner + '</div>' : '') +
         '<div class="mpcve-rte__area" contenteditable="true" spellcheck="false"></div>';
     var area = container.querySelector('.mpcve-rte__area');
-    area.innerHTML = opts.value || '';
+    // Чистим ДО вставки в живой документ: иначе обработчики из значения успеют сработать.
+    area.innerHTML = sanitizeHtml(opts.value || '', opts.allowedTags);
 
     // Вставка в RTE — санитайз: из буфера берём text/html и чистим через
     // sanitizeHtml (разрешённые теги/атрибуты остаются, style/on*/чужие теги
@@ -431,7 +432,8 @@ export function createRte(container, opts) {
 // независимо от провайдера (RTE мог вставить что угодно).
 export function sanitizeHtml(html, allowedTags) {
     var allowed = effectiveTags(allowedTags);
-    var tmp = document.createElement('div');
+    // Отдельный инертный документ: в нём не грузятся картинки и не срабатывают on*.
+    var tmp = document.implementation.createHTMLDocument('').createElement('div');
     tmp.innerHTML = html == null ? '' : String(html);
     (function walk(node) {
         Array.prototype.slice.call(node.childNodes).forEach(function (c) {

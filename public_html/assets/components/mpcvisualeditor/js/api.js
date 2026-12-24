@@ -2,10 +2,34 @@
  * mpcVisualEditor — связь с коннектором + загрузка конфига.
  */
 import { S } from './state.js';
-import { toast, choiceDialog } from './dom.js';
+import { toast, choiceDialog, confirmDialog } from './dom.js';
 
-function appendPageContext(body) {
+// Метка этой вкладки: сервер отличает по ней свои правки от чужих.
+var CLIENT = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+
+// Общие поля любого запроса: контекст страницы, метка вкладки и rev — номер
+// последней правки на момент открытия страницы (за сеанс не меняется).
+export function appendPageContext(body) {
     body.append('contextKey', (S.cfg && S.cfg.contextKey) || 'web');
+    body.append('client', CLIENT);
+    if (S.cfg && S.cfg.rev != null) { body.append('rev', S.cfg.rev); }
+}
+
+// Поле тем временем изменил другой менеджер: спрашиваем, заменять ли его правку.
+// Жёсткий конфликт (сдвинулись строки/секции) повторить нельзя — нужна перезагрузка,
+// текст сервера об этом покажет сам редактор.
+function handleConflict(action, payload, res) {
+    var data = (res && !res.success && res.data) || {};
+    if (data.code !== 'conflict' || data.hard) { return res; }
+    return confirmDialog(res.message, {
+        title: 'Поле уже изменено', okLabel: 'Заменить', cancelLabel: 'Отмена'
+    }).then(function (ok) {
+        if (!ok) { return res; }
+        var forced = {};
+        Object.keys(payload).forEach(function (k) { forced[k] = payload[k]; });
+        forced.force = 1;
+        return rawPost(action, forced);
+    });
 }
 
 function rawPost(action, payload) {
@@ -82,6 +106,8 @@ function handleInheritChoice(action, payload, res) {
             Object.keys(addr).forEach(function (k) { p2.address[k] = addr[k]; });
             p2.address.inherit = choice;
             return rawPost(action, p2).then(function (r2) {
+                return handleConflict(action, p2, r2);
+            }).then(function (r2) {
                 if (r2 && r2.success && choice === 'copy') { toast('Секция локализована для этой страницы'); }
                 return r2;
             });
@@ -96,6 +122,8 @@ function handleInheritChoice(action, payload, res) {
 export var api = {
     post: function (action, payload) {
         return rawPost(action, payload).then(function (res) {
+            return handleConflict(action, payload, res);
+        }).then(function (res) {
             return (action === 'field/save' || action === 'row/op')
                 ? handleInheritChoice(action, payload, res) : res;
         });
