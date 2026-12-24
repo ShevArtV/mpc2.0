@@ -82,7 +82,7 @@ class PackagesApply
             $errors[] = 'Не transport.zip: ' . $file;
             return;
         }
-        $signature = basename($file, '.transport.zip');
+        $signature = \MpcServices\Handlers\Support\PathName::base($file, '.transport.zip');
         if ($this->isInstalled($signature)) {
             $plan[] = ['action' => 'skip', 'ref' => $signature . ' (уже установлен)'];
             return;
@@ -92,7 +92,7 @@ class PackagesApply
             return;
         }
         $packagesDir = $this->modx->getOption('core_path') . 'packages/';
-        $dest = $packagesDir . basename($file);
+        $dest = $packagesDir . \MpcServices\Handlers\Support\PathName::base($file);
         if (realpath($file) !== realpath($dest)) {
             copy($file, $dest);
         }
@@ -147,7 +147,7 @@ class PackagesApply
 
         // basename: signature из XML провайдера не должен вылезти за packages/
         // через '..' (path traversal записи zip).
-        $target = $this->modx->getOption('core_path') . 'packages/' . basename($foundSignature) . '.transport.zip';
+        $target = $this->modx->getOption('core_path') . 'packages/' . \MpcServices\Handlers\Support\PathName::base($foundSignature) . '.transport.zip';
         // URL пакета только по https (защита от SSRF/подмены по http).
         if (strtolower((string)parse_url($location, PHP_URL_SCHEME)) !== 'https') {
             $errors[] = 'Небезопасный URL пакета (требуется https): ' . $location;

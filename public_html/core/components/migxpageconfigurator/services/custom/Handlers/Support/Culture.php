@@ -98,13 +98,9 @@ final class Culture
         return $value;
     }
 
-    /** Обрезает traversal, не ломая формат culture (ru-RU, zh_CN, custom). */
+    /** Принимает только код языка (ru, ru-RU, zh_CN). */
     private static function sanitize(string $culture, string $fallback): string
     {
-        $culture = basename(trim($culture));
-        if ($culture === '' || $culture === '.' || $culture === '..') {
-            return $fallback;
-        }
-        return $culture;
+        return PathName::culture($culture, $fallback);
     }
 }

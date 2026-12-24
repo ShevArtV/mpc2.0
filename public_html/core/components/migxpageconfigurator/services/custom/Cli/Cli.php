@@ -478,8 +478,12 @@ class Cli
         require_once $corePath . 'services/vendor/autoload.php';
 
         $service = \MpcServices\Handlers\Lexicon\LexiconBatchService::fromModx($this->modx);
-        $sheets  = \MpcServices\Handlers\Lexicon\WorkbookReader::read($path, sys_get_temp_dir(),
-            (int)$this->modx->getOption('mpc_import_max_mb', null, 20));
+        try {
+            $sheets = \MpcServices\Handlers\Lexicon\WorkbookReader::read($path, sys_get_temp_dir(),
+                (int)$this->modx->getOption('mpc_import_max_mb', null, 20));
+        } catch (\MpcServices\Handlers\Lexicon\WorkbookRejected $e) {
+            return $out->result(['success' => false, 'message' => 'книга не принята: ' . $e->getMessage()]);
+        }
         if (empty($sheets)) {
             return $out->result(['success' => false, 'message' => 'книга не прочитана или пуста']);
         }
@@ -539,7 +543,7 @@ class Cli
 
         $service = \MpcServices\Handlers\Lexicon\LexiconBatchService::fromModx($this->modx);
         $apply   = $write && !empty($opts['force']);
-        $release = $service->release($manifest, basename($path), $apply);
+        $release = $service->release($manifest, \MpcServices\Handlers\Support\PathName::base($path), $apply);
 
         // Манифест из прошлого релиза: его база уже перекрыта следующей
         // принятой правкой. Повтор деплоя не обязан на этом останавливаться.

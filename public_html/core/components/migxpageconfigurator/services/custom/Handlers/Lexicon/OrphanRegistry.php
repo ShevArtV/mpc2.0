@@ -33,7 +33,7 @@ class OrphanRegistry
 
     private function path(string $lang, string $rid): string
     {
-        return $this->basePath . basename($lang) . '/.orphan/' . \MpcServices\Handlers\Support\PathName::base($rid) . '.json';
+        return $this->basePath . \MpcServices\Handlers\Support\PathName::base($lang) . '/.orphan/' . \MpcServices\Handlers\Support\PathName::base($rid) . '.json';
     }
 
     /** Кандидаты языка/ресурса: key => ['value'=>…, 'seen_at'=>…, 'prefix'=>…]. */
@@ -59,7 +59,7 @@ class OrphanRegistry
         }
         $dir = dirname($p);
         if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
+            \MpcServices\Handlers\Support\Dir::make($dir);
         }
         file_put_contents(
             $p,
@@ -122,7 +122,7 @@ class OrphanRegistry
      */
     public function all(string $lang, int $olderThanDays = 0): array
     {
-        $dir = $this->basePath . basename($lang) . '/.orphan/';
+        $dir = $this->basePath . \MpcServices\Handlers\Support\PathName::base($lang) . '/.orphan/';
         if (!is_dir($dir)) {
             return [];
         }

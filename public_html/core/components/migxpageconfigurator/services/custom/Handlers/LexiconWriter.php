@@ -40,7 +40,7 @@ class LexiconWriter
         ]);
         // Запись — через общий писатель словаря: та же блокировка и та же
         // атомарная запись, что у импорта книги и нарезки.
-        $this->lang  = basename(rtrim($this->basePath, '/'));
+        $this->lang  = \MpcServices\Handlers\Support\PathName::base(rtrim($this->basePath, '/'));
         $this->store = new \MpcServices\Handlers\Lexicon\LexiconStore(dirname(rtrim($this->basePath, '/')));
     }
 

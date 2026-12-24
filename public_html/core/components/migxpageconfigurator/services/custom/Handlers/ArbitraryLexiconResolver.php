@@ -70,7 +70,7 @@ final class ArbitraryLexiconResolver
     /** Ключи топик-файла указанного языка ($_lang). [] — файла нет. */
     private function load(string $topic, string $culture): array
     {
-        $culture = basename($culture); // отсекаем traversal из cookie mpc_lang
+        $culture = \MpcServices\Handlers\Support\PathName::culture($culture); // код приходит из cookie mpc_lang
         $path = $this->base . $culture . '/' . $topic . '.inc.php';
         if (!is_file($path)) {
             return [];

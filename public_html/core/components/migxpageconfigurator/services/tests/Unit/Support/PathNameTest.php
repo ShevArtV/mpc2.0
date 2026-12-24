@@ -29,4 +29,14 @@ class PathNameTest extends TestCase
         $this->assertSame(['имя', ''], PathName::split('имя'));
         $this->assertSame(['', 'htaccess'], PathName::split('.htaccess'));
     }
+
+    public function testCulture(): void
+    {
+        foreach (['ru', 'pt-br', 'zh_CN', ' en '] as $ok) {
+            $this->assertSame(trim($ok), PathName::culture($ok));
+        }
+        foreach (['', '..', '../ru', "ru\n../x", 'ru/../../x', 'логи', 'RU', '.orphan'] as $bad) {
+            $this->assertSame('en', PathName::culture($bad, 'en'), $bad);
+        }
+    }
 }

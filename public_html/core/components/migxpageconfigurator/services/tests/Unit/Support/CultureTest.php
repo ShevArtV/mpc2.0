@@ -94,7 +94,7 @@ class CultureTest extends TestCase
             'mpc_available_languages'     => 'cs,../../etc',
         ]);
 
-        $this->assertSame('etc', Culture::resolve($modx));
+        $this->assertSame('cs', Culture::resolve($modx));
     }
 
     public function testNoCookieGivesCultureKey(): void

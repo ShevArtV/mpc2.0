@@ -88,7 +88,7 @@ class SectionFileWriter
 
             $baseDir = $this->properties['pdotoolsElementsPath'] . $this->properties['pathToChunks'];
             if ($dirName && !is_dir($baseDir . $dirName)) {
-                mkdir($baseDir . $dirName, 0777, true);
+                \MpcServices\Handlers\Support\Dir::make($baseDir . $dirName);
             }
 
             $this->putToFile($innerChunk, $baseDir . $chunkName, false, true);
@@ -109,7 +109,7 @@ class SectionFileWriter
         $sectionsDir = $this->properties['pdotoolsElementsPath'] . $this->properties['pathToSections'];
 
         if (!is_dir($sectionsDir)) {
-            mkdir($sectionsDir, 0777, true);
+            \MpcServices\Handlers\Support\Dir::make($sectionsDir);
         }
 
         $this->putToFile($section, $sectionsDir . $fileName, $isStatic);

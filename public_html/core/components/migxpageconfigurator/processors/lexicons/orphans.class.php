@@ -30,7 +30,10 @@ class MigxpageconfiguratorLexiconsOrphansProcessor extends modProcessor
         require_once $corePath . 'services/vendor/autoload.php';
 
         $service = \MpcServices\Handlers\Lexicon\LexiconBatchService::fromModx($this->modx);
-        $lang    = basename((string)$this->getProperty('lang', ''));
+        $lang    = trim((string)$this->getProperty('lang', ''));
+        if ($lang !== '' && \MpcServices\Handlers\Support\PathName::culture($lang) === '') {
+            return $this->failure($this->modx->lexicon('mpc_err_invalid_lang'));
+        }
         $langs   = $lang !== '' ? [$lang] : $service->store()->languages();
 
         return $this->getProperty('mode', 'list') === 'prune'
@@ -73,7 +76,7 @@ class MigxpageconfiguratorLexiconsOrphansProcessor extends modProcessor
             if (count($parts) !== 3) {
                 continue;
             }
-            $byLang[basename($parts[0])][\MpcServices\Handlers\Support\PathName::base($parts[1])][] = $parts[2];
+            $byLang[\MpcServices\Handlers\Support\PathName::base($parts[0])][\MpcServices\Handlers\Support\PathName::base($parts[1])][] = $parts[2];
         }
 
         $cleared = 0;

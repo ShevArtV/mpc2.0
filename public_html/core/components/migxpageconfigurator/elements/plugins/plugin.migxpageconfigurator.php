@@ -9,11 +9,12 @@
  * @var array $scriptProperties
  */
 
-$basePath = $modx->getOption('base_path', null, $_SERVER['DOCUMENT_ROOT'] . '/');
-if(!file_exists($basePath . 'core/components/migxpageconfigurator/services/vendor/autoload.php')){
+$autoload = $modx->getOption('core_path', null, MODX_CORE_PATH)
+    . 'components/migxpageconfigurator/services/vendor/autoload.php';
+if (!file_exists($autoload)) {
     return true;
 }
-require_once $basePath . 'core/components/migxpageconfigurator/services/vendor/autoload.php';
+require_once $autoload;
 $className = 'MpcServices\\Plugins\\' . $modx->event->name;
 if (class_exists($className)) {
     $pluginHandler = new $className($modx, $scriptProperties);

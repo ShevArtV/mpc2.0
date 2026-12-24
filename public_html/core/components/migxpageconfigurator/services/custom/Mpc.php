@@ -379,9 +379,9 @@ class Mpc
     public function getResourceLexicons(int $rid, ?int $templateId): array
     {
         $lang = $_lang = [];
-        // cultureKey идёт в путь к файлу лексикона — basename отсекает traversal
+        // cultureKey идёт в путь к файлу лексикона — принимается только код языка
         // (defense-in-depth: значение могло прийти не только из mpc_lang-cookie).
-        $cultureKey = basename((string)$this->modx->getOption('cultureKey'));
+        $cultureKey = \MpcServices\Handlers\Support\PathName::culture((string)$this->modx->getOption('cultureKey'), 'en');
         $baseLexiconPath = $this->properties['corePath'] . 'components/' . $this->properties['lexiconsNamespace'] . '/lexicon/' . $cultureKey . '/';
         foreach ($this->getLexiconFilenames($rid, $templateId ?: 0) as $filename) {
             $path = $baseLexiconPath . $filename . '.inc.php';
@@ -483,11 +483,12 @@ class Mpc
             $_COOKIE[$cookieName] = $defaultLang;
         }
 
-        if (!empty($_COOKIE[$cookieName])) {
+        $culture = \MpcServices\Handlers\Support\PathName::culture((string)($_COOKIE[$cookieName] ?? ''));
+        if ($culture !== '') {
             // cookie клиентский → попадает в cultureKey, а тот в путь к файлу
-            // лексикона (getResourceLexicons). basename режет traversal, не
-            // ломая формат culture (как в FieldWriter, решение S12).
-            $this->modx->setOption('cultureKey', basename((string)$_COOKIE[$cookieName]));
+            // лексикона (getResourceLexicons). Принимается только код языка,
+            // иначе остаётся язык контекста.
+            $this->modx->setOption('cultureKey', $culture);
         }
     }
 

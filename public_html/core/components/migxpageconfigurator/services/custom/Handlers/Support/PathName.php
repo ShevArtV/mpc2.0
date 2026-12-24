@@ -20,6 +20,16 @@ class PathName
             : $name;
     }
 
+    /**
+     * Код языка (`ru`, `pt-br`, `zh_CN`) или запасное значение. Код становится
+     * каталогом словаря, а приходит в том числе из cookie посетителя.
+     */
+    public static function culture(string $culture, string $fallback = ''): string
+    {
+        $culture = trim($culture);
+        return preg_match('/^[a-z]{2,3}([-_][a-zA-Z]{2,4})?\z/', $culture) ? $culture : $fallback;
+    }
+
     /** @return array{0:string,1:string} имя без расширения и расширение */
     public static function split(string $path): array
     {

@@ -19,7 +19,7 @@ class LexiconLock
     public static function run(string $lexiconBase, callable $change)
     {
         if (!is_dir($lexiconBase)) {
-            @mkdir($lexiconBase, 0777, true);
+            @mkdir($lexiconBase, 0755, true);
         }
         $dir = realpath($lexiconBase) ?: $lexiconBase;
         if (isset(self::$held[$dir])) {

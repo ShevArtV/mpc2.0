@@ -57,7 +57,7 @@ class LexiconSync
     private function readLexicon(string $lang, string $identifier): array
     {
         $_lang = [];
-        $file  = $this->baseLexiconPath . basename($lang) . '/' . PathName::base($identifier) . '.inc.php';
+        $file  = $this->baseLexiconPath . \MpcServices\Handlers\Support\PathName::base($lang) . '/' . PathName::base($identifier) . '.inc.php';
         if (is_file($file)) {
             \MpcServices\Handlers\Lexicon\LexiconStore::forgetCompiled($file);
             include $file;
@@ -68,7 +68,7 @@ class LexiconSync
     /** Записать лексикон языка/ресурса (пустой набор → удалить файл). */
     private function writeLexicon(string $lang, string $identifier, array $entries): void
     {
-        $dir  = $this->baseLexiconPath . basename($lang) . '/';
+        $dir  = $this->baseLexiconPath . \MpcServices\Handlers\Support\PathName::base($lang) . '/';
         $file = $dir . PathName::base($identifier) . '.inc.php';
         if (empty($entries)) {
             if (is_file($file)) {
@@ -77,7 +77,7 @@ class LexiconSync
             return;
         }
         if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
+            \MpcServices\Handlers\Support\Dir::make($dir);
         }
         $content = '<?php' . PHP_EOL;
         foreach ($entries as $k => $v) {

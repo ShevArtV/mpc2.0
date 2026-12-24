@@ -63,7 +63,7 @@ class ExcelFileHandler
         $filePath = $this->assetsPath . $dir . $filename;
 
         if (!is_dir($pathToReports)) {
-            mkdir($pathToReports, 0755, true);
+            \MpcServices\Handlers\Support\Dir::make($pathToReports);
         }
 
         $this->modx->invokeEvent('mpcOnBeforeSaveExcel', [

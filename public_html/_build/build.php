@@ -793,6 +793,9 @@ class modExtraPackage
         // vendor: оставляем только рантайм-зависимости, остальное (dev) выкидываем
         $vendorKeep = ['composer', 'autoload.php', 'imangazaliev', 'openspout'];
 
+        // Удаление: файлы сайта сохраняются до того, как файловые резолверы ниже сотрут каталог
+        $vehicle->resolve('php', ['source' => $this->config['resolvers'] . '0auninstall.php']);
+
         foreach (scandir($coreDir) as $item) {
             if (in_array($item, ['.', '..'], true)) {
                 continue;
@@ -869,7 +872,7 @@ class modExtraPackage
         $resolvers = scandir($this->config['resolvers']);
 
         foreach ($resolvers as $resolver) {
-            if (in_array($resolver[0], ['_', '.'])) {
+            if (in_array($resolver[0], ['_', '.']) || $resolver === '0auninstall.php') { // уже первым
                 continue;
             }
             if ($vehicle->resolve('php', ['source' => $this->config['resolvers'] . $resolver])) {

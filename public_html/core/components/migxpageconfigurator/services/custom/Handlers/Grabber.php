@@ -130,7 +130,7 @@ class Grabber extends Base
                 . $this->properties['defaultLanguageKey'] . '/';
 
             if (!file_exists($basePath)) {
-                mkdir($basePath, 0755, true);
+                \MpcServices\Handlers\Support\Dir::make($basePath);
             }
 
             $staticId   = $this->lexiconManager->getResourceIdentifierById((int)$this->properties['staticBlocksPageId']);
@@ -292,7 +292,7 @@ class Grabber extends Base
             if ($culture !== '' && $culture !== $default) {
                 $culturePath = $this->properties['corePath'] . $this->properties['lexiconPath'] . $culture . '/';
                 if (!is_dir($culturePath)) {
-                    mkdir($culturePath, 0755, true);
+                    \MpcServices\Handlers\Support\Dir::make($culturePath);
                 }
                 $this->properties['basePathToLexiconFile'] = $culturePath;
                 $this->properties['skipLexiconSync'] = true;

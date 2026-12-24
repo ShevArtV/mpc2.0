@@ -42,7 +42,7 @@ class LexiconStore
     /** Путь к файлу лексикона. Компоненты пути чистятся от traversal. */
     public function path(string $lang, string $rid): string
     {
-        return $this->basePath . basename($lang) . '/' . \MpcServices\Handlers\Support\PathName::base($rid) . '.inc.php';
+        return $this->basePath . \MpcServices\Handlers\Support\PathName::base($lang) . '/' . \MpcServices\Handlers\Support\PathName::base($rid) . '.inc.php';
     }
 
     /**
@@ -90,7 +90,7 @@ class LexiconStore
     public function existingRids(string $lang): array
     {
         $out = [];
-        foreach (glob($this->basePath . basename($lang) . '/*.inc.php') ?: [] as $f) {
+        foreach (glob($this->basePath . \MpcServices\Handlers\Support\PathName::base($lang) . '/*.inc.php') ?: [] as $f) {
             $rid = \MpcServices\Handlers\Support\PathName::base($f, '.inc.php');
             if (!in_array($rid, self::SYSTEM_RIDS, true)) {
                 $out[] = $rid;
@@ -104,7 +104,7 @@ class LexiconStore
     {
         $out = [];
         foreach (glob($this->basePath . '*', GLOB_ONLYDIR) ?: [] as $d) {
-            $name = basename($d);
+            $name = \MpcServices\Handlers\Support\PathName::base($d);
             if (preg_match('/^[a-z]{2,8}(-[a-z]{2,8})?$/i', $name)) {
                 $out[] = $name;
             }

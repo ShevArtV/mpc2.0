@@ -805,7 +805,7 @@ class Render extends Base
     private function putToFile(array $resourceData): bool
     {
         if (!file_exists($this->properties['pdotoolsElementsPath'] . $this->properties['pathToDist'])) {
-            mkdir($this->properties['pdotoolsElementsPath'] . $this->properties['pathToDist'], 0777, true);
+            \MpcServices\Handlers\Support\Dir::make($this->properties['pdotoolsElementsPath'] . $this->properties['pathToDist']);
         }
 
         $pathToFile = $this->properties['pdotoolsElementsPath'] . $this->properties['pathToDist'] . $resourceData['id'] . $this->properties['extension'];

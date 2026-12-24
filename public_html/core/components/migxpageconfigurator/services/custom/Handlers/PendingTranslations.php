@@ -75,7 +75,7 @@ class PendingTranslations
 
         $dir = dirname($p);
         if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
+            \MpcServices\Handlers\Support\Dir::make($dir);
         }
         file_put_contents($p, json_encode($keys, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
     }

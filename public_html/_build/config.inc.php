@@ -16,7 +16,7 @@ if (!defined('PKG_NAME')) {
 return [
     'name' => 'MigxPageConfigurator',
     'name_lower' => 'migxpageconfigurator',
-    'version' => '2.6.14',
+    'version' => '2.6.15',
     'release' => 'pl',
     // Install package to site right after build
     'install' => false,
@@ -30,10 +30,12 @@ return [
         'plugins' => true,
         'policies' => false,
         'policy_templates' => false,
-        'resources' => true,
+        // false: иначе при удалении пакета xPDO сотрёт «Типы страниц» вместе с дочерними
+        'resources' => false,
         'settings' => false,
         'snippets' => true,
-        'templates' => true,
+        // false: занятые шаблоны при удалении остаются, решает 0auninstall.php
+        'templates' => false,
         'widgets' => false,
     ],
     // Which elements should be static by default

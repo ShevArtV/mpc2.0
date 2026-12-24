@@ -21,7 +21,7 @@ class MigxpageconfiguratorLexiconsUpdatekeyProcessor extends modProcessor
         require_once $corePath . 'services/vendor/autoload.php';
 
         $filename = \MpcServices\Handlers\Support\PathName::base($this->getProperty('filename', ''));
-        $lang     = basename($this->getProperty('lang', ''));
+        $lang     = trim((string)$this->getProperty('lang', ''));
         $key      = $this->getProperty('key', '');
         $value    = $this->getProperty('value', '');
 
@@ -32,7 +32,7 @@ class MigxpageconfiguratorLexiconsUpdatekeyProcessor extends modProcessor
         }
 
         // Validate lang looks like a language code (anchored)
-        if (!preg_match('/^[a-z]{2,8}$/', $lang)) {
+        if (\MpcServices\Handlers\Support\PathName::culture($lang) === '') {
             return $this->failure($this->modx->lexicon('mpc_err_invalid_lang'));
         }
 

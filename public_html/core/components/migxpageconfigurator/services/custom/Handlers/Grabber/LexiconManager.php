@@ -755,7 +755,7 @@ class LexiconManager
         }
         // basePathToLexiconFile — всегда каталог ОДНОГО языка, поэтому язык и
         // корень словаря берутся из самого пути.
-        $lang  = basename(rtrim($basePathToLexiconFile, '/'));
+        $lang  = \MpcServices\Handlers\Support\PathName::base(rtrim($basePathToLexiconFile, '/'));
         $store = new \MpcServices\Handlers\Lexicon\LexiconStore(dirname(rtrim($basePathToLexiconFile, '/')));
 
         // Нарезка — такой же писатель словаря, как импорт XLSX и правка ключа,
@@ -957,7 +957,7 @@ class LexiconManager
         }
         // basePathToLexiconFile всегда указывает на каталог одного языка,
         // поэтому язык и корень словаря достаём из пути файла.
-        $lang = basename(dirname($path));
+        $lang = \MpcServices\Handlers\Support\PathName::base(dirname($path));
         $base = dirname(dirname($path));
         if ($lang === '' || $base === '') {
             return;
