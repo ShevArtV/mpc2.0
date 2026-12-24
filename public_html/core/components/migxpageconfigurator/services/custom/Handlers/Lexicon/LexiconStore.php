@@ -45,6 +45,19 @@ class LexiconStore
         return $this->basePath . basename($lang) . '/' . basename($rid) . '.inc.php';
     }
 
+    /**
+     * Чтение перед записью обязано видеть файл с диска: opcache сверяет дату
+     * файла не чаще opcache.revalidate_freq и до этого отдаёт прежнюю версию —
+     * соседняя правка была бы затёрта.
+     */
+    public static function forgetCompiled(string $path): void
+    {
+        clearstatcache(true, $path);
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($path, true);
+        }
+    }
+
     /** Содержимое файла: key => value. Нет файла — пустой массив. */
     public function read(string $lang, string $rid): array
     {
@@ -53,6 +66,7 @@ class LexiconStore
             return [];
         }
         $_lang = [];
+        self::forgetCompiled($p);
         include $p;
         return is_array($_lang) ? $_lang : [];
     }

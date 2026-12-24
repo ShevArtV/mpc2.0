@@ -478,7 +478,8 @@ class Cli
         require_once $corePath . 'services/vendor/autoload.php';
 
         $service = \MpcServices\Handlers\Lexicon\LexiconBatchService::fromModx($this->modx);
-        $sheets  = \MpcServices\Handlers\Lexicon\WorkbookReader::read($path, sys_get_temp_dir());
+        $sheets  = \MpcServices\Handlers\Lexicon\WorkbookReader::read($path, sys_get_temp_dir(),
+            (int)$this->modx->getOption('mpc_import_max_mb', null, 20));
         if (empty($sheets)) {
             return $out->result(['success' => false, 'message' => 'книга не прочитана или пуста']);
         }

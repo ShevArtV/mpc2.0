@@ -789,7 +789,7 @@ class modExtraPackage
         $coreTarget  = "return MODX_CORE_PATH . 'components/" . $name . "/';";
         // Что не должно попадать в пакет из services/
         $servicesSkip = ['composer.phar', '.phpunit.result.cache', 'phpunit.xml',
-            'phpunit.xml.dist', 'tests', 'logs'];
+            'phpunit.xml.dist', 'tests', 'logs', 'composer.json', 'composer.lock'];
         // vendor: оставляем только рантайм-зависимости, остальное (dev) выкидываем
         $vendorKeep = ['composer', 'autoload.php', 'imangazaliev', 'openspout'];
 

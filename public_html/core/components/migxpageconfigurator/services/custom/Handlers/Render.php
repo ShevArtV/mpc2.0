@@ -32,11 +32,16 @@ class Render extends Base
      */
     public string $currentTheme = '';
     /**
+     * Значения полей — данные: в собранной странице они не исполняются как Fenom.
+     */
+    public FenomDataGuard $fenomGuard;
+    /**
      * @return void
      */
     protected function initialize(): void
     {
         parent::initialize();
+        $this->fenomGuard = new FenomDataGuard((string)$this->modx->getOption('mpc_fenom_allowed_fields', null, ''));
         $excludeFieldsRel = $this->modx->getOption(
             'mpc_exclude_fields_path',
             null,
@@ -408,7 +413,8 @@ class Render extends Base
 
                 if ($section['is_static']) {
                     $keys = array_keys($this->properties['excludeFields']);
-                    if (!in_array($key, $keys)) {
+                    // ключ становится именем переменной Fenom
+                    if (!in_array($key, $keys) && preg_match('/^[A-Za-z_]\w*$/', (string)$key)) {
                         $sets .= "{set \$$key = \$section.$key}";
                     }
                 }
@@ -421,13 +427,14 @@ class Render extends Base
             // путём (при mpc_edit_mode каттер не режет data-mpc-* в base/_unstatic).
             $chunk = $this->getSectionChunkBinding($section);
 
-            $tmp = $this->pdo->parseChunk($chunk, $section); // парсим чанк
+            $tmp = $this->pdo->parseChunk($chunk, $this->fenomGuard->protect($section)); // парсим чанк
             if ($section['is_static']) {
                 $tmp = $sets . $tmp;
             }
             $tmp = FenomFormatter::convertStaticHashToBrace($tmp); // ##→{ для фронт-парсера pdoTools (не трогая data-mpc-*)
             $tmp = FenomFormatter::quoteSnippetParamValues($tmp);  // голые значения параметров (## eager-резолв) → в кавычки
-            $tmp = $this->applySectionIdentity($tmp, $section);     // имя/префикс — этой записи конфига, а не первой одноимённой
+            $tmp = FenomDataGuard::finalize($tmp);
+            $tmp = $this->applySectionIdentity($tmp, $this->fenomGuard->neutralize($section)); // имя/префикс — этой записи конфига, а не первой одноимённой
 
             $this->modx->invokeEvent('mpcOnGetSectionHtml', [
                 'section' => $section,
@@ -803,11 +810,16 @@ class Render extends Base
 
         $pathToFile = $this->properties['pdotoolsElementsPath'] . $this->properties['pathToDist'] . $resourceData['id'] . $this->properties['extension'];
         if ($this->wrapperTpl) {
-            $html = $this->pdo->parseChunk($this->wrapperTpl, $resourceData);
+            $html = $this->pdo->parseChunk(
+                $this->wrapperTpl,
+                $this->fenomGuard->protect($resourceData, ['sections']) // секции — уже собранная разметка
+            );
             $html = FenomFormatter::convertStaticHashToBrace($html);
             $html = FenomFormatter::quoteSnippetParamValues($html);
+            $html = FenomDataGuard::finalize($html);
         } else {
-            $html = $resourceData['sections'] ? implode("\n", $resourceData['sections']) : $resourceData['content'];
+            $html = $resourceData['sections'] ? implode("\n", $resourceData['sections'])
+                : $this->fenomGuard->neutralize(['content' => (string)$resourceData['content']])['content'];
         }
         $html = preg_replace('/ => {(.*?)\| lexicon}/', ' => ($1| lexicon)', $html);
         if (!file_put_contents($pathToFile, $html)) {

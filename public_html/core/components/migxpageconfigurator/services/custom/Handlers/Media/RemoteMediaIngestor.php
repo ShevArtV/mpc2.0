@@ -173,7 +173,20 @@ class RemoteMediaIngestor
             return [];
         }
         $ip = $this->safeIp[$host];
-        return [CURLOPT_RESOLVE => [$host . ':80:' . $ip, $host . ':443:' . $ip]];
+        $pins = [];
+        foreach (array_unique([80, 443, (int)(parse_url($url, PHP_URL_PORT) ?: 80)]) as $port) {
+            $pins[] = $host . ':' . $port . ':' . $ip;
+        }
+        return [CURLOPT_RESOLVE => $pins];
+    }
+
+    /** Запрос, в котором адрес каждого перехода проверяется заново. */
+    private function request(string $url, array $options): array
+    {
+        $step = function (string $stepUrl): ?array {
+            return $this->isSafeUrl($stepUrl) ? $this->curlResolveOpt($stepUrl) : null;
+        };
+        return (new RedirectingRequest($step))->run($url, $options + $this->curlSecurityOpts());
     }
 
     // --- Скачивание ---------------------------------------------------------
@@ -187,19 +200,12 @@ class RemoteMediaIngestor
         if (!$this->isSafeUrl($url)) {
             return '';
         }
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_NOBODY, true);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt_array($ch, $this->curlSecurityOpts());
-        curl_setopt_array($ch, $this->curlResolveOpt($url));
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
-        curl_setopt($ch, CURLOPT_TIMEOUT, min(10, $this->timeout));
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $this->connectTimeout);
-        curl_setopt($ch, CURLOPT_USERAGENT, $this->userAgent);
-        curl_exec($ch);
-        $contentType = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-        curl_close($ch);
+        $contentType = $this->request($url, [
+            CURLOPT_NOBODY         => true,
+            CURLOPT_TIMEOUT        => min(10, $this->timeout),
+            CURLOPT_CONNECTTIMEOUT => $this->connectTimeout,
+            CURLOPT_USERAGENT      => $this->userAgent,
+        ])['type'];
 
         if (!$contentType) {
             return '';
@@ -222,33 +228,29 @@ class RemoteMediaIngestor
             $this->modx->log(\modX::LOG_LEVEL_ERROR, "[MPC RemoteMediaIngestor] небезопасный URL отклонён: $url");
             return '';
         }
-        $ch = curl_init($url);
-        curl_setopt_array($ch, $this->curlSecurityOpts() + [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HEADER         => false,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS      => 5,
+        $options = [
             CURLOPT_TIMEOUT        => $this->timeout,
             CURLOPT_CONNECTTIMEOUT => $this->connectTimeout,
             CURLOPT_USERAGENT      => $this->userAgent,
-        ]);
-        curl_setopt_array($ch, $this->curlResolveOpt($url));
+        ];
         if ($this->maxBytes > 0) {
-            curl_setopt($ch, CURLOPT_NOPROGRESS, false);
-            curl_setopt($ch, CURLOPT_BUFFERSIZE, 16384);
-            curl_setopt($ch, CURLOPT_PROGRESSFUNCTION, function ($ch, $dlTotal, $dlNow) {
-                // Известный Content-Length больше лимита ИЛИ уже скачано больше —
-                // обрываем (возврат !=0 → CURLE_ABORTED_BY_CALLBACK).
-                if ($dlTotal > $this->maxBytes || $dlNow > $this->maxBytes) {
-                    return 1;
-                }
-                return 0;
-            });
+            $options[CURLOPT_NOPROGRESS]       = false;
+            $options[CURLOPT_BUFFERSIZE]       = 16384;
+            // Известный Content-Length больше лимита ИЛИ уже скачано больше —
+            // обрываем (возврат !=0 → CURLE_ABORTED_BY_CALLBACK).
+            $options[CURLOPT_PROGRESSFUNCTION] = function ($ch, $dlTotal, $dlNow) {
+                return ($dlTotal > $this->maxBytes || $dlNow > $this->maxBytes) ? 1 : 0;
+            };
         }
-        $content  = curl_exec($ch);
-        $errno    = curl_errno($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        $response = $this->request($url, $options);
+        if ($response['blocked']) {
+            $this->lastError = self::ERR_SSRF;
+            $this->modx->log(\modX::LOG_LEVEL_ERROR, "[MPC RemoteMediaIngestor] переход на небезопасный адрес отклонён: $url");
+            return '';
+        }
+        $content  = $response['content'];
+        $errno    = $response['errno'];
+        $httpCode = $response['code'];
 
         if ($errno === CURLE_ABORTED_BY_CALLBACK) {
             $this->lastError = self::ERR_TOOLARGE;

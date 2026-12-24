@@ -65,6 +65,11 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         return $mode === 'apply' ? $this->doApply() : $this->doPreview();
     }
 
+    private function maxMb(): int
+    {
+        return (int)$this->modx->getOption('mpc_import_max_mb', null, 20);
+    }
+
     // ---------------------------------------------------------------- preview
 
     private function doPreview()
@@ -97,7 +102,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         }
 
         try {
-            $sheets = \MpcServices\Handlers\Lexicon\WorkbookReader::read($stored, $this->tmpDir());
+            $sheets = \MpcServices\Handlers\Lexicon\WorkbookReader::read($stored, $this->tmpDir(), $this->maxMb());
         } catch (\Throwable $e) {
             @unlink($stored);
             return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file') . ': ' . $e->getMessage());
@@ -210,7 +215,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         }
 
         try {
-            $sheets = \MpcServices\Handlers\Lexicon\WorkbookReader::read($stored, $this->tmpDir());
+            $sheets = \MpcServices\Handlers\Lexicon\WorkbookReader::read($stored, $this->tmpDir(), $this->maxMb());
         } catch (\Throwable $e) {
             return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file') . ': ' . $e->getMessage());
         }

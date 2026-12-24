@@ -322,6 +322,21 @@ return [
         'value' => '0',
         'area' => 'mpc_general',
     ],
+    'mpc_fenom_allowed_fields' => [
+        'xtype' => 'textfield',
+        'value' => '',
+        'area' => 'mpc_general',
+    ],
+    'mpc_import_max_mb' => [
+        'xtype' => 'numberfield',
+        'value' => '20',
+        'area' => 'mpc_lexicons',
+    ],
+    'mpc_include_paths' => [
+        'xtype' => 'textfield',
+        'value' => 'elements/,components/migxpageconfigurator/elements/',
+        'area' => 'mpc_paths',
+    ],
     'mpc_wrapper_name' => [
         'xtype' => 'textfield',
         'value' => 'wrapper',

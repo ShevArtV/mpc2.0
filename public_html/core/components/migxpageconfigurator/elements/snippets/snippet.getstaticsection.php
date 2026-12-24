@@ -33,7 +33,7 @@ if ($config) {
                 // здесь, поэтому ресурсные значения накладываем именно сейчас,
                 // иначе они перетираются статикой из staticBlocksPage.
                 $rid = $modx->resource instanceof \modResource ? (int)$modx->resource->get('id') : 0;
-                return $Mpc->render->applyResourceCascade($section, $rid);
+                return $Mpc->render->fenomGuard->neutralize($Mpc->render->applyResourceCascade($section, $rid));
             }
         }
     }

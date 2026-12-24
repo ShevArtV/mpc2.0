@@ -17,9 +17,12 @@ class WorkbookReader
      * @param string $tmpDir каталог для распаковки ZIP (создаётся вызывающим)
      * @return array<int,array{file:string,book:string,sheet:string,headers:array,rows:array}>
      */
-    public static function read(string $path, string $tmpDir): array
+    public static function read(string $path, string $tmpDir, int $maxMb = WorkbookGuard::DEFAULT_MAX_MB): array
     {
+        $guard = new WorkbookGuard($maxMb);
+        $guard->checkFile($path);
         if (!preg_match('/\.zip$/i', $path)) {
+            $guard->checkBook($path);
             return self::readXlsx($path, basename($path), basename($path));
         }
 
@@ -29,6 +32,21 @@ class WorkbookReader
         }
         $exDir = rtrim($tmpDir, '/') . '/x_' . bin2hex(random_bytes(8)) . '/';
         mkdir($exDir, 0777, true);
+
+        try {
+            return self::readZip($zip, $exDir, $guard);
+        } finally {
+            $zip->close();
+            foreach (glob($exDir . '*') ?: [] as $f) {
+                @unlink($f);
+            }
+            @rmdir($exDir);
+        }
+    }
+
+    private static function readZip(\ZipArchive $zip, string $exDir, WorkbookGuard $guard): array
+    {
+        $guard->checkEntries($zip);
 
         // ZIP-slip: НЕ доверяем extractTo (его защита от '../' версионно-
         // зависима и обходилась). Извлекаем вручную только *.xlsx, по
@@ -52,7 +70,7 @@ class WorkbookReader
             $dest = $exDir . $i . '_' . $name;
             $out  = @fopen($dest, 'wb');
             if ($out !== false) {
-                stream_copy_to_stream($stream, $out);
+                $guard->copy($stream, $out);
                 fclose($out);
                 // label — для показа, book — уникальный ключ книги: basename
                 // в ZIP может повторяться (файлы из разных папок), а по book
@@ -61,18 +79,14 @@ class WorkbookReader
             }
             fclose($stream);
         }
-        $zip->close();
 
         $sheets = [];
         foreach ($written as $w) {
+            $guard->checkBook($w['path']);
             foreach (self::readXlsx($w['path'], $w['label'], $w['book']) as $s) {
                 $sheets[] = $s;
             }
         }
-        foreach (glob($exDir . '*') ?: [] as $f) {
-            @unlink($f);
-        }
-        @rmdir($exDir);
         return $sheets;
     }
 

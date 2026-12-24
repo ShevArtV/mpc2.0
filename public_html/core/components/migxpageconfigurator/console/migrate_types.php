@@ -14,6 +14,10 @@
  * миграция обратима сменой class_key назад. Очистку старых полей сделаем
  * отдельным шагом после проверки рендера.
  */
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
 define('MODX_API_MODE', true);
 require_once dirname(__DIR__, 4) . '/index.php';
 

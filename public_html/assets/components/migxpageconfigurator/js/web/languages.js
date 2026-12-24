@@ -67,6 +67,8 @@ class mpcLanguages {
     options = {
       path: '/',
       domain: domain,
+      samesite: 'Lax',
+      ...(window.location.protocol === 'https:' ? { secure: true } : {}),
       ...options
     };
 

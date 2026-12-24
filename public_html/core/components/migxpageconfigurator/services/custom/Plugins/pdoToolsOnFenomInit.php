@@ -94,16 +94,39 @@ class pdoToolsOnFenomInit extends PluginHandler
 
     private function include($args)
     {
-        $path = (string)$args[0];
-        // Читаем ПРОВЕРЕННЫЙ путь внутри corePath (а не сырой $path) и держим
-        // границу каталога через realpath — иначе LFI (../../, абсолютный путь).
-        $filepath = rtrim($this->corePath, '/') . '/' . ltrim($path, '/');
-        $real     = realpath($filepath);
-        $baseReal = realpath($this->corePath);
-        if ($real !== false && $baseReal !== false
-            && strpos($real, rtrim($baseReal, '/') . '/') === 0 && is_file($real)) {
-            return str_replace('##', '{', (string)file_get_contents($real));
+        // Граница — каталоги с элементами, а не весь core: там лежит и конфигурация.
+        $real = realpath(rtrim($this->corePath, '/') . '/' . ltrim((string)$args[0], '/'));
+        if ($real === false || !is_file($real)) {
+            return '';
+        }
+        foreach ($this->includeDirs() as $dir) {
+            if (strpos($real, $dir . DIRECTORY_SEPARATOR) === 0) {
+                return str_replace('##', '{', (string)file_get_contents($real));
+            }
         }
         return '';
+    }
+
+    /** @return string[] разрешённые каталоги модификатора include (настройка mpc_include_paths) */
+    private function includeDirs(): array
+    {
+        $dirs = [(string)$this->modx->getOption('pdotools_elements_path', null, '')];
+        $raw  = (string)$this->modx->getOption('mpc_include_paths', null, '');
+        foreach (explode(',', $raw) as $dir) {
+            $dirs[] = trim($dir);
+        }
+        $result = [];
+        foreach ($dirs as $dir) {
+            $dir = str_replace(['{core_path}', '{base_path}'], [$this->corePath, MODX_BASE_PATH], $dir);
+            if ($dir === '') {
+                continue;
+            }
+            $real = realpath($dir[0] === '/' ? $dir : rtrim($this->corePath, '/') . '/' . $dir);
+            // Сам core и всё, что его содержит, каталогом элементов быть не может.
+            if ($real !== false && strpos(realpath($this->corePath) . '/', rtrim($real, '/') . '/') !== 0) {
+                $result[] = rtrim($real, '/');
+            }
+        }
+        return $result;
     }
 }

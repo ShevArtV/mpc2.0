@@ -48,6 +48,21 @@ class MigxpageconfiguratorResourceCopysectionsProcessor extends modProcessor
             return $this->failure($this->modx->lexicon('mpc_copy_sections_err_no_resource'));
         }
 
+        // Право процессора — общее; здесь — право на ЭТУ страницу и на источник.
+        $access = new \MpcServices\Handlers\Support\ResourceAccess($this->modx);
+        if (!$access->canSave($id)) {
+            return $this->failure($this->modx->lexicon('access_denied'));
+        }
+        if ($mode !== 'clear') {
+            $type = (new \MpcServices\Handlers\LevelResolver(
+                $this->modx,
+                (int)$this->modx->getOption('mpc_static_block_page_id', null, 1)
+            ))->resolve('type', $id);
+            if ($type && !$access->canRead((int)$type->get('id'))) {
+                return $this->failure($this->modx->lexicon('access_denied'));
+            }
+        }
+
         $configTvName = $this->modx->getOption('mpc_common_config_name', null, 'mpc_config');
 
         if ($mode === 'clear') {

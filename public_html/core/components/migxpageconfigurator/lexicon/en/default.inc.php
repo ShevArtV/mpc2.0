@@ -94,6 +94,12 @@ $_lang['setting_mpc_manifests_path'] = 'mpc CLI manifests path';
 $_lang['setting_mpc_manifests_path_desc'] = 'Relative to core/ or absolute. Overridden by the MPC_MANIFESTS_PATH environment variable.';
 $_lang['setting_mpc_allowed_tags'] = 'Tags allowed in lexicons';
 $_lang['setting_mpc_allowed_tags_desc'] = 'HTML tags NOT stripped when writing a value to a lexicon (strip_tags), comma-separated. Empty — all tags are stripped.';
+$_lang['setting_mpc_fenom_allowed_fields'] = 'Fields where Fenom is allowed';
+$_lang['setting_mpc_fenom_allowed_fields_desc'] = 'Comma-separated names of resource and section fields whose values may contain executable Fenom. Empty (default) — field values are output as text; lexicon keys {\'key\' | lexicon} always work. Allow only fields filled in by trusted managers.';
+$_lang['setting_mpc_include_paths'] = 'Directories for the include modifier';
+$_lang['setting_mpc_include_paths_desc'] = 'Comma-separated directories the include modifier may read from: relative to core/ or absolute. The pdoTools elements directory is always allowed.';
+$_lang['setting_mpc_import_max_mb'] = 'Maximum import file size, MB';
+$_lang['setting_mpc_import_max_mb_desc'] = 'Size limit for an uploaded translation workbook. Unpacked size may not exceed ten times this value.';
 $_lang['setting_mpc_allow_modx_tags'] = 'Allow Fenom and Modx tags in lexicons';
 $_lang['setting_mpc_allow_modx_tags_desc'] = 'Allow MODX/Fenom tags ([[…]], {…}) to be stored in lexicons. Off by default — such tags are escaped so they do not execute from a translation.';
 

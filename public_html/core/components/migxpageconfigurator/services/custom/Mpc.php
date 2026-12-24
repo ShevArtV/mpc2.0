@@ -471,7 +471,15 @@ class Mpc
         }
 
         if (!isset($_COOKIE[$cookieName]) || !in_array($_COOKIE[$cookieName], $availableLanguages, true)) {
-            setcookie($cookieName, $defaultLang, 0, '/', $cookieDomain);
+            // HttpOnly не ставится намеренно: этот же cookie меняет переключатель
+            // языка в браузере (js/web/languages.js). Значение — из белого списка.
+            setcookie($cookieName, $defaultLang, [
+                'expires'  => 0,
+                'path'     => '/',
+                'domain'   => (string)$cookieDomain,
+                'secure'   => $this->isHttps(),
+                'samesite' => 'Lax',
+            ]);
             $_COOKIE[$cookieName] = $defaultLang;
         }
 
@@ -501,5 +509,14 @@ class Mpc
             }
         }
         return $settingValue;
+    }
+
+    /** Запрос пришёл по HTTPS — напрямую или через прокси. */
+    private function isHttps(): bool
+    {
+        $https = strtolower((string)($_SERVER['HTTPS'] ?? ''));
+        return ($https !== '' && $https !== 'off')
+            || (string)($_SERVER['SERVER_PORT'] ?? '') === '443'
+            || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
     }
 }

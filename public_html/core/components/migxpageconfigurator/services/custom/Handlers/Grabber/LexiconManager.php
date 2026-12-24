@@ -531,6 +531,7 @@ class LexiconManager
         $rid = basename($rid); // защита от traversal в имени файла лексикона
         $pathToLexiconFile = $basePath . $rid . '.inc.php';
         if (file_exists($pathToLexiconFile)) {
+            \MpcServices\Handlers\Lexicon\LexiconStore::forgetCompiled($pathToLexiconFile);
             include $pathToLexiconFile;
             return $_lang ?? [];
         }
@@ -842,6 +843,7 @@ class LexiconManager
             $_lang = [];
             $defaultFile = $defaultBase . $rid . '.inc.php';
             if (is_file($defaultFile)) {
+                \MpcServices\Handlers\Lexicon\LexiconStore::forgetCompiled($defaultFile);
                 include $defaultFile;
             }
             $defaultLex = is_array($_lang) ? $_lang : [];
@@ -867,6 +869,7 @@ class LexiconManager
             return $lexicons;
         }
         $_lang = [];
+        \MpcServices\Handlers\Lexicon\LexiconStore::forgetCompiled($path);
         include $path;
         if (!is_array($_lang) || empty($_lang)) {
             return $lexicons;

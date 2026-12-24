@@ -56,6 +56,7 @@ class LexiconSync
         $_lang = [];
         $file  = $this->baseLexiconPath . basename($lang) . '/' . basename($identifier) . '.inc.php';
         if (is_file($file)) {
+            \MpcServices\Handlers\Lexicon\LexiconStore::forgetCompiled($file);
             include $file;
         }
         return is_array($_lang) ? $_lang : [];
