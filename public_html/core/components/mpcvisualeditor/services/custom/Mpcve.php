@@ -147,7 +147,16 @@ class Mpcve
     public function writeField(array $address, $value): array
     {
         $w = $this->getWriter();
-        return $w ? $w->write($address, $value) : ['success' => false, 'message' => self::MPC_REQUIRED];
+        if (!$w) {
+            return ['success' => false, 'message' => self::MPC_REQUIRED];
+        }
+        if (($address['type'] ?? '') !== 'rfield') {
+            return $w->write($address, $value);
+        }
+        // Поле ресурса сохраняет сам modResource, а он спрашивает права по контексту.
+        return (new Handlers\Support\ResourceAccess($this->modx))->asManager(static function () use ($w, $address, $value) {
+            return $w->write($address, $value);
+        });
     }
 
     /**

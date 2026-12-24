@@ -85,8 +85,12 @@ class SafeDownloader
         $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $next = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
         $type = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+        $peer = (string)curl_getinfo($ch, CURLINFO_PRIMARY_IP);
         curl_close($ch);
 
+        if ($peer !== '' && !$address->isPeer($peer)) {
+            return [$this->fail(self::ERR_UNSAFE), ''];
+        }
         if ($status >= 300 && $status < 400 && $next !== '') {
             return [null, $next];
         }
@@ -96,7 +100,7 @@ class SafeDownloader
         if ($status >= 300) {
             return [$this->fail(self::ERR_HTTP), ''];
         }
-        if ($done === false || $body === '') {
+        if ($done === false || $body === '' || $peer === '') {
             return [$this->fail(self::ERR_FAILED), ''];
         }
         $this->contentType = strtolower(trim(explode(';', $type)[0]));

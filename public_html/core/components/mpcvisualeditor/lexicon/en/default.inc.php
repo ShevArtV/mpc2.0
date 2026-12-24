@@ -17,6 +17,7 @@ $_lang['mpcve_saved'] = 'Saved';
 $_lang['mpcve_save_error'] = 'Save failed';
 $_lang['mpcve_err_permission'] = 'You do not have permission to edit this content.';
 $_lang['mpcve_err_address'] = 'Invalid field address.';
+$_lang['mpcve_err_tv_command'] = 'This value starts with a MODX command (@SELECT, @FILE, …) and would be executed instead of displayed. Change the beginning of the text.';
 $_lang['mpcve_err_busy'] = 'Another change is being saved. Try again in a few seconds.';
 $_lang['mpcve_err_conflict'] = '[[+user]] changed this field while you had the page open. Replace their change with yours?';
 $_lang['mpcve_err_conflict_reload'] = '[[+user]] changed the rows or sections while you had the page open. Copy your text, reload the page and make the change again.';

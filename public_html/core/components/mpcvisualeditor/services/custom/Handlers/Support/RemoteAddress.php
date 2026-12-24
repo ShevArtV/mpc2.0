@@ -32,10 +32,12 @@ class RemoteAddress
     public static function resolve(string $url, ?callable $lookup = null): ?self
     {
         $parts = parse_url($url);
+        if (!is_array($parts) || isset($parts['user']) || isset($parts['pass'])) {
+            return null;
+        }
         $scheme = strtolower((string)($parts['scheme'] ?? ''));
-        $host = strtolower(trim((string)($parts['host'] ?? ''), '[]'));
-        if (!is_array($parts) || $host === '' || !in_array($scheme, ['http', 'https'], true)
-            || isset($parts['user']) || isset($parts['pass'])) {
+        $host = self::normalizeHost((string)($parts['host'] ?? ''));
+        if ($host === null || !in_array($scheme, ['http', 'https'], true)) {
             return null;
         }
         $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : ($lookup ?: [self::class, 'lookup'])($host);
@@ -47,7 +49,44 @@ class RemoteAddress
                 return null;
             }
         }
+        // Запрос идёт по адресу с уже приведённым именем: curl не должен понять его иначе.
+        $url = $scheme . '://' . (strpos($host, ':') === false ? $host : '[' . $host . ']')
+            . (isset($parts['port']) ? ':' . $parts['port'] : '')
+            . ($parts['path'] ?? '/')
+            . (isset($parts['query']) ? '?' . $parts['query'] : '');
         return new self($url, $host, (int)($parts['port'] ?? ($scheme === 'https' ? 443 : 80)), $ips[0]);
+    }
+
+    /** Соединение установлено именно с проверенным адресом. */
+    public function isPeer(string $ip): bool
+    {
+        $peer = @inet_pton($ip);
+        return $peer !== false && $peer === inet_pton($this->ip);
+    }
+
+    /** Имя узла в виде, который curl и DNS поймут одинаково; null — не годится. */
+    private static function normalizeHost(string $host): ?string
+    {
+        if ($host !== '' && $host[0] === '[') {
+            $ip = strtolower(substr($host, 1, -1));
+            return substr($host, -1) === ']' && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? $ip : null;
+        }
+        if (preg_match('/[^\x00-\x7F]/', $host)) {
+            $host = function_exists('idn_to_ascii')
+                ? (string)idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46) : '';
+        }
+        $host = strtolower($host);
+        if (substr($host, -1) === '.') {
+            $host = substr($host, 0, -1);
+        }
+        if (strlen($host) > 253 || !preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)*$/D', $host)) {
+            return null;
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            return $host;
+        }
+        // Последняя часть — число: это сокращённая запись IP (127.1, 0x7f.1), а не имя.
+        return preg_match('/(^|\.)(\d+|0x[0-9a-f]*|localhost)$/D', $host) ? null : $host;
     }
 
     /** Закрепление проверенного IP: curl не должен резолвить имя второй раз. */
@@ -78,7 +117,7 @@ class RemoteAddress
         }
         $ips = array_values(array_filter($ips));
         if (!$ips) {
-            // Имена из hosts и цифровые записи вида «2130706433» DNS не отдаёт.
+            // Имена из hosts DNS не отдаёт.
             $ips = gethostbynamel($host) ?: [];
         }
         // IPv4 первым: у многих серверов нет исходящего IPv6.

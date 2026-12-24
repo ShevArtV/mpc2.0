@@ -24,12 +24,12 @@ switch ($options[xPDOTransport::PACKAGE_ACTION]) {
             'mpcve_allowed_attrs' => [
                 'value' => 'class,href,src,alt,title',
                 'xtype' => 'textfield',
-                'area'  => 'editor',
+                'area'  => 'mpcve_editor',
             ],
             'mpcve_rte_entities' => [
                 'value' => '',
                 'xtype' => 'textfield',
-                'area'  => 'editor',
+                'area'  => 'mpcve_editor',
             ],
             'mpcve_editable_tvs' => [
                 'value' => '',
@@ -48,8 +48,14 @@ switch ($options[xPDOTransport::PACKAGE_ACTION]) {
             ],
         ];
         foreach ($newSettings as $key => $def) {
-            if ($modx->getObject('modSystemSetting', $key)) {
-                continue; // не трогаем существующее значение
+            $existing = $modx->getObject('modSystemSetting', $key);
+            if ($existing) {
+                // Значение не трогаем; раздел прежних версий не имел названия в админке.
+                if ($existing->get('area') === 'editor') {
+                    $existing->set('area', $def['area']);
+                    $existing->save();
+                }
+                continue;
             }
             /** @var modSystemSetting $setting */
             $setting = $modx->newObject('modSystemSetting');

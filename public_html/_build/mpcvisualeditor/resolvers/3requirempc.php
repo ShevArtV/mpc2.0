@@ -1,40 +1,39 @@
 <?php
 /**
- * Resolver: проверка версии migxpageconfigurator.
+ * Resolver: проверка версии migxpageconfigurator — через него редактор читает и пишет.
  *
- * С 1.0.20 редактор считает имена файлов и папок ЕДИНОЙ точкой mpc
- * (MpcServices\Handlers\Support\FileName, появилась в 2.5.56) — там же живёт
- * событие mpcOnSanitizeFileName. Со старым mpc классы просто нет кому загрузить,
- * и загрузка файла в редакторе упала бы с fatal вместо понятного сообщения.
- *
- * Установку НЕ блокируем: пакеты нередко ставят парой, и порядок в менеджере
- * пакетов не гарантирован — обновление mpc следом само чинит ситуацию. Задача
- * резолвера — чтобы причина была в логе установки, а не искалась по трассировке.
+ * Установку НЕ блокируем: пакеты нередко ставят парой, и порядок в менеджере пакетов не
+ * гарантирован — обновление mpc следом само чинит ситуацию. Задача резолвера — чтобы
+ * причина была в журнале установки, а не искалась по трассировке.
  *
  * @var xPDOTransport $transport
  * @var array $options
  * @var modX $modx
  */
 
-if (!$transport->xpdo) {
+if (!$transport->xpdo || $options[xPDOTransport::PACKAGE_ACTION] === xPDOTransport::ACTION_UNINSTALL) {
     return true;
 }
 
 $modx =& $transport->xpdo;
+$required = '2.6.11';
 
-switch ($options[xPDOTransport::PACKAGE_ACTION]) {
-    case xPDOTransport::ACTION_INSTALL:
-    case xPDOTransport::ACTION_UPGRADE:
-        $required = MODX_CORE_PATH . 'components/migxpageconfigurator/services/custom/Handlers/Support/FileName.php';
-        if (!is_file($required)) {
-            $modx->log(
-                modX::LOG_LEVEL_ERROR,
-                '[mpcVisualEditor] Требуется migxpageconfigurator 2.5.56 или новее: не найден '
-                . 'MpcServices\Handlers\Support\FileName. До обновления mpc загрузка файлов в '
-                . 'редакторе работать не будет.'
-            );
-        }
-        break;
+$q = $modx->newQuery('transport.modTransportPackage');
+$q->where(array('package_name' => 'migxpageconfigurator', 'installed:IS NOT' => null));
+$q->sortby('installed', 'DESC');
+$q->limit(1);
+$package = $modx->getObject('transport.modTransportPackage', $q);
+$installed = $package ? implode('.', array(
+    (int)$package->get('version_major'), (int)$package->get('version_minor'), (int)$package->get('version_patch'),
+)) : '';
+
+if ($installed === '' || version_compare($installed, $required, '<')) {
+    $modx->log(
+        modX::LOG_LEVEL_ERROR,
+        "[mpcVisualEditor] Нужен migxpageconfigurator {$required} или новее, сейчас "
+        . ($installed === '' ? 'не установлен' : "стоит {$installed}")
+        . '. Обновите его: до этого правка страниц на сайте может не работать.'
+    );
 }
 
 return true;

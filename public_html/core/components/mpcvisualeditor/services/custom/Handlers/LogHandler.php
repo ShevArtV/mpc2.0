@@ -131,7 +131,8 @@ class LogHandler extends WritingHandler
         }
         $log->markReverted((int)$entry['id']);
         // Сам откат — новая запись, её тоже можно откатить.
-        $isBinding = $checked->address['type'] === 'tv' && EditableTv::isBinding($current);
+        $isBinding = $checked->address['type'] === 'tv'
+            && (new EditableTv($this->modx))->holdsBinding($checked->address['fieldName'], $current);
         $this->journal($request, [
             'resource_id' => $checked->address['resourceId'],
             'action'      => 'field',

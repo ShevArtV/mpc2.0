@@ -14,7 +14,6 @@ spl_autoload_register(static function ($class) {
 });
 
 use MpcVEServices\Handlers\Support\EditableSettings;
-use MpcVEServices\Handlers\Support\EditableTv;
 use MpcVEServices\Handlers\Support\EditScope;
 use MpcVEServices\Handlers\Support\FileRules;
 use MpcVEServices\Handlers\Support\RemoteAddress;
@@ -88,13 +87,13 @@ foreach (['site_name', 'phone', 'company_address', 'emailsender', 'social_link']
     $check("настройка {$key} доступна", !EditableSettings::isForbidden($key));
 }
 
-// --- значения TV
-foreach (['@SELECT 1', ' @chunk a', '@INHERIT', "\n@FILE x"] as $value) {
-    $check('команда в значении: ' . trim($value), EditableTv::isBinding($value));
-}
-foreach (['@company', 'mail@example.com', '', 'текст @SELECT'] as $value) {
-    $check('обычное значение: ' . $value, !EditableTv::isBinding($value));
-}
+// --- значения TV и права
+require __DIR__ . '/stubs.php';
+// Дополнительные значения (JSON: hosts, commands, image) — из файла в MPCVE_CASES.
+$cases = (string)getenv('MPCVE_CASES');
+$extra = $cases === '' ? [] : json_decode(file_get_contents($cases), true);
+require __DIR__ . '/bindings.php';
+require __DIR__ . '/access.php';
 
 // --- адреса
 foreach (['8.8.8.8', '2606:4700::1111'] as $ip) {
@@ -115,6 +114,8 @@ $check('узел без адреса', RemoteAddress::resolve('https://example.c
 foreach (['ftp://example.com/', 'file:///etc/hosts', 'gopher://example.com/', 'example.com', 'http://u:p@example.com/'] as $url) {
     $check("адрес закрыт {$url}", RemoteAddress::resolve($url, $dns(['8.8.8.8'])) === null);
 }
+
+require __DIR__ . '/hosts.php';
 
 // --- чужие правки
 $field = static function (string $name, array $path = []) {

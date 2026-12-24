@@ -1,7 +1,8 @@
 <?php
 /**
  * Resolver: регистрирует permissions `mpcve_edit` и `mpcve_edit_global`.
- * Install/upgrade — добавляет недостающие. Uninstall — удаляет.
+ * Install — добавляет недостающие, uninstall — удаляет. Upgrade выдаёт только право,
+ * которого шаблон ещё не знал: снятое администратором вручную обновление не вернёт.
  * mpcve_edit_global — право на правку ГЛОБАЛЬНЫХ данных (настройки data-mpc-info,
  * контакты) из фронт-редактора.
  *
@@ -28,8 +29,8 @@ if (!$transport->xpdo) {
 
 $modx =& $transport->xpdo;
 $permissionNames = array(
-    'mpcve_edit' => 'mpcve_edit',
-    'mpcve_edit_global' => 'mpcve_edit_global',
+    'mpcve_edit' => 'Правка страниц на сайте (mpcVisualEditor)',
+    'mpcve_edit_global' => 'Правка общих данных на сайте: настройки, контакты, общие блоки (mpcVisualEditor)',
 );
 $policyName = 'Administrator';
 $templateName = 'AdministratorTemplate';
@@ -50,6 +51,8 @@ if (!$template) {
 $templateId = $template ? (int)$template->get('id') : 0;
 
 $action = $options[xPDOTransport::PACKAGE_ACTION];
+/* Права, которые выдаём политике: при обновлении — только новые для шаблона. */
+$grant = array();
 
 /* Шаг 1: права в шаблоне политик. */
 if ($templateId) {
@@ -61,6 +64,9 @@ if ($templateId) {
         ));
 
         if ($action === xPDOTransport::ACTION_INSTALL || $action === xPDOTransport::ACTION_UPGRADE) {
+            if (!$permission || $action === xPDOTransport::ACTION_INSTALL) {
+                $grant[] = $name;
+            }
             if ($permission) {
                 continue;
             }
@@ -68,8 +74,8 @@ if ($templateId) {
             $permission->fromArray(array(
                 'template' => $templateId,
                 'name' => $name,
-                /* Коробочные права держат здесь ключ лексикона; у пакетных (mpc_view)
-                   описанием служит само имя. Идём тем же путём, что и mpc. */
+                /* Коробочные права держат здесь ключ лексикона; у пакетного описанием
+                   служит понятная человеку строка. */
                 'description' => $description,
                 'value' => 1,
             ));
@@ -85,43 +91,31 @@ if ($templateId) {
         }
     }
 } else {
+    $grant = array_keys($permissionNames);
     $modx->log(modX::LOG_LEVEL_WARN, "Policy template for '{$policyName}' not found — mpcve permissions may be wiped on the next policy save");
 }
 
-/* Шаг 2: права в самой политике. */
-$data = $policy->get('data');
-$permissions = is_array($data) ? $data : json_decode((string)$data, true);
-if (!is_array($permissions)) {
-    $permissions = array();
+/* Шаг 2: права в политиках. Выдаём только Administrator; при удалении убираем у всех
+   политик шаблона, иначе ключи остались бы в тех, кому права выдал администратор. */
+$policies = array($policy);
+if ($action === xPDOTransport::ACTION_UNINSTALL) {
+    $grant = array();
+    if ($templateId) {
+        $policies = $modx->getCollection('modAccessPolicy', array('template' => $templateId));
+    }
 }
-$changed = false;
-
-switch ($action) {
-    case xPDOTransport::ACTION_INSTALL:
-    case xPDOTransport::ACTION_UPGRADE:
-        foreach (array_keys($permissionNames) as $name) {
-            if (!isset($permissions[$name])) {
-                $permissions[$name] = true;
-                $changed = true;
-                $modx->log(modX::LOG_LEVEL_INFO, "Added '{$name}' permission to '{$policyName}' policy");
-            }
-        }
-        break;
-
-    case xPDOTransport::ACTION_UNINSTALL:
-        foreach (array_keys($permissionNames) as $name) {
-            if (isset($permissions[$name])) {
-                unset($permissions[$name]);
-                $changed = true;
-                $modx->log(modX::LOG_LEVEL_INFO, "Removed '{$name}' permission from '{$policyName}' policy");
-            }
-        }
-        break;
-}
-
-if ($changed) {
-    $policy->set('data', $permissions);
-    $policy->save();
+foreach ($policies as $item) {
+    $data = $item->get('data');
+    $before = is_array($data) ? $data : json_decode((string)$data, true);
+    $before = is_array($before) ? $before : array();
+    $after = $action === xPDOTransport::ACTION_UNINSTALL
+        ? array_diff_key($before, $permissionNames)
+        : $before + array_fill_keys($grant, true);
+    if ($after !== $before) {
+        $item->set('data', $after);
+        $item->save();
+        $modx->log(modX::LOG_LEVEL_INFO, "Updated mpcve permissions in '{$item->get('name')}' policy");
+    }
 }
 
 return true;

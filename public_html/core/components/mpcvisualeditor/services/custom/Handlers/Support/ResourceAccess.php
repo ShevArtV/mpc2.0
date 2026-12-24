@@ -7,9 +7,9 @@ namespace MpcVEServices\Handlers\Support;
  *
  * MODX выбирает правила доступа по ТЕКУЩЕМУ контексту, поэтому один и тот же вопрос
  * «можно ли сохранить ресурс 5» в разных контекстах даёт разные ответы. Здесь ответ
- * не зависит от того, из какого контекста пришёл запрос: политика ресурса проверяется
- * в контексте самого ресурса и в контексте админки, право редактора — в контексте
- * ресурса.
+ * не зависит от того, из какого контекста пришёл запрос: сохранение проверяется как в
+ * админке (save группы ресурсов и save_document — в mgr), право редактора и видимость
+ * страницы — в контексте самого ресурса.
  */
 class ResourceAccess
 {
@@ -23,29 +23,30 @@ class ResourceAccess
         $this->modx = $modx;
     }
 
-    /** Правка ресурса: право редактора в его контексте + политика save. */
+    /** Правка ресурса: страница видна редактору, и админка дала бы её сохранить. */
     public function canEdit(int $rid): bool
     {
-        return $this->check($rid, ['save'], [$this->editPermission()]);
+        return $this->check($rid, [$this->editPermission()]) && $this->canSave($rid);
     }
 
     /** Правка общего ресурса (страница-тип, статичные блоки): дополнительно mpcve_edit_global. */
     public function canEditShared(int $rid): bool
     {
-        return $this->check($rid, ['save'], [$this->editPermission(), self::GLOBAL_PERMISSION])
+        return $this->check($rid, [$this->editPermission(), self::GLOBAL_PERMISSION])
+            && $this->canSave($rid)
             && $this->hasPermission(self::GLOBAL_PERMISSION);
     }
 
     /** Просмотр страницы в редакторе. */
     public function canView(int $rid): bool
     {
-        return $this->check($rid, ['view', 'load'], [$this->editPermission()]);
+        return $this->check($rid, [$this->editPermission()]);
     }
 
     /** Чтение общего ресурса, из которого страница наследует секции: достаточно политики. */
     public function canViewShared(int $rid): bool
     {
-        return $this->check($rid, ['view', 'load'], []);
+        return $this->check($rid, []);
     }
 
     /** Есть ли у менеджера право; $context — где спрашиваем (null — текущий). */
@@ -63,6 +64,17 @@ class ResourceAccess
         return (bool)$this->inContext($context, function () use ($permission) {
             return $this->modx->hasPermission($permission);
         });
+    }
+
+    /**
+     * Запись ресурса по правам админки: ядро при save() спрашивает политику по текущему
+     * контексту, а запрос редактора приходит с сайта. Вызывать только после canEdit().
+     *
+     * @return mixed результат $write
+     */
+    public function asManager(callable $write)
+    {
+        return $this->inContext(self::MANAGER, $write);
     }
 
     public function isManager(): bool
@@ -86,11 +98,21 @@ class ResourceAccess
         return $key === false ? null : (string)$key;
     }
 
+    /** Как процессор админки: право save_document и политика save группы ресурсов — в mgr. */
+    private function canSave(int $rid): bool
+    {
+        return $this->hasPermission('save_document', self::MANAGER)
+            && ($this->modx->user->get('sudo') || $this->inContext(self::MANAGER, function () use ($rid) {
+                return $this->policyAllows($rid, ['save']);
+            }));
+    }
+
     /**
-     * @param string[] $policies    достаточно любой из них — но в каждом контексте
-     * @param string[] $permissions нужны все, в контексте ресурса
+     * Ресурс виден и на сайте, и в админке, а в его контексте есть все права.
+     *
+     * @param string[] $permissions
      */
-    private function check(int $rid, array $policies, array $permissions): bool
+    private function check(int $rid, array $permissions): bool
     {
         if (!$this->isManager()) {
             return false;
@@ -108,8 +130,8 @@ class ResourceAccess
             }
         }
         foreach (array_unique([$context, self::MANAGER]) as $key) {
-            if (!$this->inContext($key, function () use ($rid, $policies) {
-                return $this->policyAllows($rid, $policies);
+            if (!$this->inContext($key, function () use ($rid) {
+                return $this->policyAllows($rid, ['view', 'load']);
             })) {
                 return false;
             }

@@ -9,9 +9,6 @@ namespace MpcVEServices\Handlers\Support;
  */
 class EditableTv
 {
-    /** Команды привязок MODX: значение с такой командой ядро исполнит при выводе. */
-    private const BINDING = '/^\s*@(FILE|CHUNK|DOCUMENT|RESOURCE|SELECT|EVAL|INHERIT|DIRECTORY)\b/i';
-
     private \modX $modx;
 
     public function __construct(\modX $modx)
@@ -46,10 +43,40 @@ class EditableTv
                 || in_array($name, NameList::fromOption($this->modx, 'mpcve_editable_tvs'), true));
     }
 
-    /** Значение начинается с команды-привязки (@FILE, @SELECT, …). */
-    public static function isBinding($value): bool
+    /**
+     * Исполнит ли ядро значение TV как команду (@SELECT, @SNIPPET, …). Разбирает само
+     * ядро, поэтому список команд и правила записи всегда те же, что при выводе.
+     */
+    public static function isBinding(\modTemplateVar $tv, $value): bool
     {
-        return is_string($value) && preg_match(self::BINDING, $value) === 1;
+        $value = self::stored($tv, $value);
+        if (!is_scalar($value)) {
+            return false;
+        }
+        $text = trim((string)$value);
+        if ($text === '' || $text[0] !== '@') {
+            return false;
+        }
+        // Команду PHP-кода не принимаем и там, где сборка MODX убрала её из своего списка.
+        return stripos($text, '@EVAL') !== false || !empty($tv->parseBinding($text)[0]);
+    }
+
+    /** То же по имени TV; неизвестная TV — тоже отказ. */
+    public function holdsBinding(string $name, $value): bool
+    {
+        $tv = $this->modx->getObject('modTemplateVar', ['name' => $name]);
+        return !$tv || self::isBinding($tv, $value);
+    }
+
+    /** Что окажется в TV: у простой картинки MIGXPageConfigurator берёт из записи только адрес. */
+    private static function stored(\modTemplateVar $tv, $value)
+    {
+        if ($tv->get('type') !== 'image') {
+            return $value;
+        }
+        $record = is_string($value) ? json_decode($value, true) : $value;
+        $first = is_array($record) ? reset($record) : null;
+        return is_array($first) ? ($first['src'] ?? $first['url'] ?? '') : $value;
     }
 
     /** @return string[] */

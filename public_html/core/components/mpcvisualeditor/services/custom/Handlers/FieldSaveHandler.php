@@ -49,7 +49,7 @@ class FieldSaveHandler extends WritingHandler
             'old_value'   => $old,
             'new_value'   => is_scalar($value) ? (string)$value : json_encode($value, JSON_UNESCAPED_UNICODE),
             // Привязку TV (@SELECT …) с витрины не вернуть: редактор такие значения не пишет.
-            'revertable'  => $old !== null && !($address['type'] === 'tv' && EditableTv::isBinding($old)) ? 1 : 0,
+            'revertable'  => $old !== null && !($address['type'] === 'tv' && (new EditableTv($this->modx))->holdsBinding($address['fieldName'], $old)) ? 1 : 0,
         ], $checked->forJournal());
         return $res;
     }

@@ -51,9 +51,17 @@ class AddressGuard
         if ($type !== 'field') {
             unset($address['level'], $address['inherit']);
         }
-        if (($type === 'tv' && !$this->allowsTv($address, $value))
-            || ($type === 'lexicon' && !$this->allowsLexicon($address))) {
+        if ($type === 'lexicon' && !$this->allowsLexicon($address)) {
             return $this->reject('mpcve_err_permission');
+        }
+        if ($type === 'tv') {
+            $tv = (new EditableTv($this->modx))->find((string)$address['fieldName'], (int)$address['resourceId']);
+            if ($tv === null) {
+                return $this->reject('mpcve_err_permission');
+            }
+            if (EditableTv::isBinding($tv, $value)) {
+                return $this->reject('mpcve_err_tv_command');
+            }
         }
         return $this->authorize($address);
     }
@@ -110,12 +118,6 @@ class AddressGuard
         }
         $type = $this->targets->at(TargetResolver::TYPE, $pageId);
         return $type === null || $this->targets->canRead($type);
-    }
-
-    private function allowsTv(array $address, $value): bool
-    {
-        return !EditableTv::isBinding($value)
-            && (new EditableTv($this->modx))->find((string)$address['fieldName'], (int)$address['resourceId']) !== null;
     }
 
     private function allowsLexicon(array $address): bool
