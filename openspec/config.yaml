@@ -1,0 +1,19 @@
+schema: spec-driven
+
+context: |
+  Language: ru
+  All artifacts must be written in ru.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Проект: MODX-пакеты migxpageconfigurator (mpc) и mpcvisualeditor (mpcVE), два пакета в одном репозитории.
+  Стек: PHP 7.4–8.4, MODX Revolution 2.8 (xPDO), pdoTools, MIGX; фронт — ES-модули без сборки.
+  Основная ветка — v2.0.0. Сборка — public_html/_build/<пакет>/.
+  Репозиторий публичный: подробности исправлений безопасности сюда не пишутся.
+
+rules:
+  proposal:
+    - Явно перечислить, что НЕ входит в change
+  specs:
+    - Каждый сценарий проверяем тестом или воспроизводимой командой; WHEN — состояние и действие, THEN — наблюдаемый результат
+  tasks:
+    - На каждый сценарий дельты — пункт с тестом, который его проверяет
+    - Последние пункты — changelog пакета, подъём версии, выпуск, openspec archive перед мержем

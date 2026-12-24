@@ -244,7 +244,8 @@ class MediaLibrary
         // (искали бы base.png, не нашли webp → откат на оригинал → 404).
         $props = method_exists($source, 'getPropertyList') ? (array)$source->getPropertyList() : [];
         $tt  = strtolower((string)($props['thumbnailType'] ?? ''));
-        $alt = $tt !== '' ? pathinfo($pred, PATHINFO_FILENAME) . '.' . $tt : '';
+        // SVG конвертер не трогает: одноимённый растр рядом — это чужой файл.
+        $alt = $tt !== '' && self::extOf($pred) !== 'svg' ? pathinfo($pred, PATHINFO_FILENAME) . '.' . $tt : '';
 
         $predExists = is_file($absDir . $pred);
         $altExists  = $alt !== '' && $alt !== $pred && is_file($absDir . $alt);
