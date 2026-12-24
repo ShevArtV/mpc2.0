@@ -28,11 +28,10 @@ switch ($options[xPDOTransport::PACKAGE_ACTION]) {
         break;
 
     case xPDOTransport::ACTION_UNINSTALL:
-        $modx->addPackage('mpcvisualeditor', MODX_CORE_PATH . 'components/mpcvisualeditor/model/');
-        $table = $modx->getTableName('mpcveChangeLog');
-        if ($table) {
-            $modx->exec("DROP TABLE IF EXISTS {$table}");
-            $modx->log(modX::LOG_LEVEL_INFO, '[mpcVE] Таблица журнала правок удалена');
+        // Имя — из префикса: файлов модели на этом шаге уже может не быть.
+        $table = $modx->escape($modx->getOption(xPDO::OPT_TABLE_PREFIX) . 'mpcve_changelog');
+        if ($modx->exec("DROP TABLE IF EXISTS {$table}") === false) {
+            $modx->log(modX::LOG_LEVEL_ERROR, '[mpcVE] Не удалось удалить таблицу журнала правок');
         }
         break;
 }
