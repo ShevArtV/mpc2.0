@@ -145,26 +145,6 @@ class MediaLibrary
         return FileName::defaultPolicy($name, FileName::KIND_FILE);
     }
 
-    /**
-     * Санитайз SVG: вырезаем активную/исполняемую разметку (stored XSS при открытии
-     * в браузере). Не полноценный XML-парсер, но закрывает основные векторы:
-     * <script>/<foreignObject>, on*-обработчики, javascript:-ссылки, внешние
-     * сущности (DOCTYPE/ENTITY → XXE). Статичная графика не страдает.
-     */
-    public static function sanitizeSvg(string $svg): string
-    {
-        $bad = 'script|style|foreignObject|use|set|animate|animateTransform|animateMotion|'
-             . 'image|iframe|embed|object|handler|listener|audio|video|a';
-        $svg = preg_replace('#<\s*(?:\w+:)?(' . $bad . ')\b[^>]*>.*?<\s*/\s*(?:\w+:)?\1\s*>#is', '', (string)$svg);
-        $svg = preg_replace('#<\s*/?\s*(?:\w+:)?(?:' . $bad . ')\b[^>]*>#is', '', (string)$svg);
-        $svg = preg_replace('#<!DOCTYPE\b[^>\[]*\[.*?\]\s*>#is', '', (string)$svg);
-        $svg = preg_replace('#<!DOCTYPE\b[^>]*>#is', '', (string)$svg);
-        $svg = preg_replace('#<!ENTITY[^>]*>#is', '', (string)$svg);
-        $svg = preg_replace('#\son[a-z0-9_\-]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)#is', '', (string)$svg);
-        $svg = preg_replace('#(?:[\w-]+:)?href\s*=\s*("|\')?\s*(?:javascript|vbscript|data):[^"\'>\s]*("|\')?#is', '', (string)$svg);
-        return (string)$svg;
-    }
-
     /** Mime-проверка изображения: svg доверяем по расширению, иначе getimagesize. */
     public static function isImageContent(string $tmp, string $ext): bool
     {

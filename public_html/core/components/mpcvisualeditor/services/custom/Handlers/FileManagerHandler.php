@@ -6,6 +6,7 @@ use MpcVEServices\Mpcve;
 use MpcVEServices\Handlers\Support\FileRules;
 use MpcVEServices\Handlers\Support\MediaLibrary;
 use MpcVEServices\Handlers\Support\SafeDownloader;
+use MpcVEServices\Handlers\Support\SvgCleaner;
 use MpcServices\Handlers\Support\FileName;
 
 /**
@@ -255,7 +256,11 @@ class FileManagerHandler
         // tmp-файл (move_uploaded_file), поэтому очищенный контент пишем обратно в
         // tmp ДО перемещения; is_uploaded_file после перезаписи остаётся истинным.
         if ($ext === 'svg') {
-            file_put_contents($tmp, MediaLibrary::sanitizeSvg((string)file_get_contents($tmp)));
+            $svg = SvgCleaner::clean((string)file_get_contents($tmp));
+            if ($svg === null) {
+                return $this->err($this->modx->lexicon('mpcve_err_upload_ext'));
+            }
+            file_put_contents($tmp, $svg);
         }
 
         $dir  = $cleanDir === '' ? '' : rtrim($cleanDir, '/') . '/';
@@ -362,7 +367,10 @@ class FileManagerHandler
                 return $this->err($this->modx->lexicon('mpcve_err_upload_ext'));
             }
             if ($ext === 'svg') {
-                $content = MediaLibrary::sanitizeSvg($content);
+                $content = SvgCleaner::clean($content);
+                if ($content === null) {
+                    return $this->err($this->modx->lexicon('mpcve_err_upload_ext'));
+                }
             }
 
             // Папка: явный path (менеджер) или каноническая по accept (редактор) —
