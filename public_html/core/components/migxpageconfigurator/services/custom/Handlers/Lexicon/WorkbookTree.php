@@ -18,6 +18,12 @@ final class WorkbookTree
     private const FLUSH          = 4096;
     private const DIMENSION      = '/^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?\z/';
     private const SPANS          = '/^\d+:\d+( \d+:\d+)*\z/';
+    /** Дата текстом (`t="d"`) длиннее не бывает; чтение разбирает её целиком. */
+    private const MAX_DATE       = 64;
+    /** Цена чтения одной ячейки по её типу, мкс. */
+    private const READING        = ['str' => 16, 'd' => 12, 'n' => 12, 'e' => 12, '' => 12];
+    private const READING_OTHER  = 9;
+    private const READING_EMPTY  = 4;
     private const ADDRESS        = '/^[A-Z]{1,3}\d+\z/';
 
     /** Часть листа вне ячеек: состав свободный. */
@@ -64,19 +70,27 @@ final class WorkbookTree
     private int $nodes  = 0;
     private int $text   = 0;
     private int $texts  = 0;
+    private string $type = '';  // атрибут t открытой ячейки
+    private int $value   = 0;  // длина текста в её <v>
+    private int $reading = 0;
+    private bool $table  = false;
 
     public function __construct(WorkbookLimits $limits)
     {
         $this->limits = $limits;
     }
 
-    /** @param array<string,int> $roots допустимые корневые теги */
-    public function scan(WorkbookXml $source, array $roots): void
+    /**
+     * @param array<string,int> $roots допустимые корневые теги
+     * @return bool есть ли в файле таблица
+     */
+    public function scan(WorkbookXml $source, array $roots): bool
     {
         $this->source = $source;
         $this->xml    = $xml = $source->reader();
         $this->width  = $this->column = $this->next = $this->filled = 0;
         $this->item   = null;
+        $this->table  = false;
         $path = [];
         $done = 0;
         while ($source->read()) {
@@ -108,6 +122,7 @@ final class WorkbookTree
                 case \XMLReader::SIGNIFICANT_WHITESPACE:
                     if ($this->item !== null) {
                         $this->grow(1, strlen($xml->value));
+                        $this->value += $path[$xml->depth - 1] === 'v' ? strlen($xml->value) : 0;
                     }
                     break;
                 default:
@@ -118,6 +133,7 @@ final class WorkbookTree
         }
         $this->closeRow();
         $this->limits->addWork($source->nodes() - $done);
+        return $this->table;
     }
 
     /** Место тега в дереве; неизвестное место — отказ. */
@@ -130,6 +146,7 @@ final class WorkbookTree
             if ($name === 'c' || $name === 'worksheet' || (($name === 'dimension' || $name === 'sheetData') && $depth !== 1)) {
                 WorkbookLimits::fail('неизвестное устройство листа, тег ' . $name);
             }
+            $this->table = $this->table || $name === 'sheetData';
             return $name === 'sheetData' ? $name : self::FREE;
         }
         if ($parent === self::ANY ? isset(self::RESERVED[$name]) : !isset(self::CHILDREN[$parent][$name])) {
@@ -146,8 +163,9 @@ final class WorkbookTree
         } elseif ($place === 'c' || $place === 'si') {
             $this->item  = $depth;
             $this->nodes = 1;
-            $this->text  = $this->texts = 0;
+            $this->text  = $this->texts = $this->value = 0;
             if ($place === 'c') {
+                $this->type = (string)$this->xml->getAttribute('t');
                 $this->cell();
             }
             if ($this->xml->isEmptyElement) {
@@ -176,6 +194,12 @@ final class WorkbookTree
         $this->item     = null;
         $this->cellText = max($this->cellText, $this->text);
         $this->limits->addWork(intdiv($this->texts * $this->nodes, self::SEARCH_SHARE));
+        if (!$shared) {
+            if ($this->type === 'd' && $this->value > self::MAX_DATE) {
+                WorkbookLimits::fail('неверная дата в ячейке');
+            }
+            $this->reading += $this->nodes === 1 ? self::READING_EMPTY : self::READING[$this->type] ?? self::READING_OTHER;
+        }
         if ($shared) {
             $this->limits->retain($this->text + intdiv($this->text, 3) + 96);
         }
@@ -194,6 +218,8 @@ final class WorkbookTree
     private function closeRow(): void
     {
         $this->limits->addCells(max($this->column, $this->filled));
+        $this->limits->addReading($this->reading);
+        $this->reading  = 0;
         $this->rowCells = max($this->rowCells, $this->filled);
         $this->column   = $this->next = $this->filled = 0;
     }

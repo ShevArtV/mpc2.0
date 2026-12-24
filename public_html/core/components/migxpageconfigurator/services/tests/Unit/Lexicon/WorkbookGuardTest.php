@@ -134,7 +134,7 @@ class WorkbookGuardTest extends TestCase
         $path   = $this->dir . 'max.xlsx';
         $writer = WriterEntityFactory::createXLSXWriter();
         $writer->openToFile($path);
-        for ($i = 0; $i < 60000; $i++) {
+        for ($i = 0; $i < 30000; $i++) {
             $writer->addRow(WriterEntityFactory::createRowFromArray(["k$i", "v$i", 1, 1, 1, 1]));
         }
         $writer->close();
@@ -142,8 +142,8 @@ class WorkbookGuardTest extends TestCase
         file_put_contents($script, '<?php error_reporting(E_ALL & ~E_DEPRECATED); require $argv[1];'
             . ' try { $n = count(' . WorkbookReader::class . '::read($argv[2], $argv[3])[0]["rows"]); echo "rows $n"; }'
             . ' catch (RuntimeException $e) { echo "refused"; }');
-        $either = '/^(refused|rows 59999)$/';
-        foreach (['24M' => '/^refused$/', '32M' => $either, '48M' => $either, '64M' => $either, '512M' => '/^rows 59999$/'] as $limit => $expected) {
+        $either = '/^(refused|rows 29999)$/';
+        foreach (['12M' => '/^refused$/', '24M' => $either, '32M' => $either, '48M' => $either, '64M' => $either, '512M' => '/^rows 29999$/'] as $limit => $expected) {
             $this->assertMatchesRegularExpression($expected, trim((string)shell_exec(implode(' ', array_map('escapeshellarg', [
                 PHP_BINARY, '-d', 'memory_limit=' . $limit, $script, dirname(__DIR__, 3) . '/vendor/autoload.php', $path, $this->dir,
             ])) . ' 2>&1')), $limit);

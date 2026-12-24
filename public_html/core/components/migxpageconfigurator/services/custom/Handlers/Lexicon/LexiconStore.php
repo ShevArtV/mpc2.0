@@ -180,6 +180,7 @@ class LexiconStore
             $planned = [];
             foreach ($byFile as $lang => $byRid) {
                 foreach ($byRid as $rid => $fileOps) {
+                    WorkbookLimits::checkRoom();
                     $kv = $this->read((string)$lang, (string)$rid);
                     $before[(string)$lang][(string)$rid] = $kv;
                     $dirty = false;
@@ -220,53 +221,88 @@ class LexiconStore
                 return $result;
             }
 
-            // Бэкап затронутых файлов ДО записи: единственный способ вернуть
-            // словарь, если применение оборвётся на середине набора.
-            $store = $opts['backup'] ?? null;
+            $backup = '';
+            $store  = $opts['backup'] ?? null;
             if ($store instanceof SnapshotStore) {
-                $entries = [];
+                // Бэкап затронутых файлов ДО записи: единственный способ вернуть
+                // словарь, если применение оборвётся на середине набора.
+                $backup = $store->backupDir((string)($opts['tag'] ?? 'apply'));
                 foreach ($planned as $lang => $byRid) {
                     foreach ($byRid as $rid => $_) {
-                        $entries[$rid][$lang] = $before[$lang][$rid];
+                        $store->backupFile($backup, (string)$lang, (string)$rid, $before[$lang][$rid]);
                     }
                 }
-                $result['backup'] = $store->backup((string)($opts['tag'] ?? 'apply'), $entries);
             }
-
-            // Фаза 2: запись. Первый же сбой откатывает записанное в этом вызове.
-            foreach ($planned as $lang => $byRid) {
-                foreach ($byRid as $rid => $file) {
-                    if ($this->write((string)$lang, (string)$rid, $file['kv'])) {
-                        $result['touched'][] = $lang . '/' . $rid;
-                        foreach ($file['ops'] as $appliedOp) {
-                            if ((string)$appliedOp['action'] === LexiconMerge::CLEAR) {
-                                $result['cleared']++;
-                            } else {
-                                $result['applied']++;
-                            }
-                            $result['appliedOps'][] = $appliedOp;
-                        }
-                        continue;
+            $done = $this->commit(
+                array_map(static fn(array $byRid): array => array_map(static fn(array $file): array => $file['kv'], $byRid), $planned),
+                static fn(string $lang, string $rid): array => $before[$lang][$rid]
+            );
+            $result['backup'] = $backup;
+            $result = array_merge($result, $done);
+            if ($done['failed'] !== []) {
+                $result['aborted'] = true;
+                return $result;
+            }
+            foreach ($planned as $byRid) {
+                foreach ($byRid as $file) {
+                    foreach ($file['ops'] as $op) {
+                        $result[(string)$op['action'] === LexiconMerge::CLEAR ? 'cleared' : 'applied']++;
+                        $result['appliedOps'][] = $op;
                     }
-
-                    $result['failed'][] = $lang . '/' . $rid;
-                    foreach ($result['touched'] as $address) {
-                        [$tLang, $tRid] = explode('/', $address, 2);
-                        if ($this->write($tLang, $tRid, $before[$tLang][$tRid])) {
-                            $result['rolledBack'][] = $address;
-                        }
-                    }
-                    $result['touched'] = [];
-                    $result['appliedOps'] = [];
-                    $result['applied'] = 0;
-                    $result['cleared'] = 0;
-                    $result['aborted'] = true;
-                    return $result;
                 }
             }
-
             return $result;
         });
+    }
+
+    /**
+     * Записать готовое содержимое файлов: все или ни одного. Первый же сбой
+     * возвращает уже записанное в этом вызове.
+     *
+     * @param array $planned lang => rid => key => value — новое содержимое
+     * @param callable $before fn(string $lang, string $rid): array — прежнее содержимое
+     * @return array{touched:array,failed:array,rolledBack:array}
+     */
+    public function commit(array $planned, callable $before): array
+    {
+        $result = ['touched' => [], 'failed' => [], 'rolledBack' => []];
+        // Дальше память кончиться не должна: файлы уже начнут меняться.
+        $largest = 0;
+        foreach ($planned as $byRid) {
+            foreach ($byRid as $kv) {
+                $largest = max($largest, self::sizeOf($kv));
+            }
+        }
+        WorkbookLimits::checkRoom(5 * $largest);
+
+        foreach ($planned as $lang => $byRid) {
+            foreach ($byRid as $rid => $kv) {
+                if ($this->write((string)$lang, (string)$rid, $kv)) {
+                    $result['touched'][] = $lang . '/' . $rid;
+                    continue;
+                }
+                $result['failed'][] = $lang . '/' . $rid;
+                foreach ($result['touched'] as $address) {
+                    [$tLang, $tRid] = explode('/', $address, 2);
+                    if ($this->write($tLang, $tRid, $before($tLang, $tRid))) {
+                        $result['rolledBack'][] = $address;
+                    }
+                }
+                $result['touched'] = [];
+                return $result;
+            }
+        }
+        return $result;
+    }
+
+    /** Длина текста словаря, байт. */
+    private static function sizeOf(array $kv): int
+    {
+        $size = 0;
+        foreach ($kv as $key => $value) {
+            $size += strlen((string)$key) + strlen((string)$value) + 32;
+        }
+        return $size;
     }
 
     /**
@@ -325,7 +361,7 @@ class LexiconStore
         return $out;
     }
 
-    private function sanitize(string $value): string
+    public function sanitize(string $value): string
     {
         return $this->sanitizer === null ? $value : (string)call_user_func($this->sanitizer, $value);
     }

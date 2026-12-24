@@ -45,6 +45,10 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
     private bool   $allowModxTags = false;
     /** @var \MpcServices\Handlers\Lexicon\LexiconBatchService|null */
     private $service = null;
+    /** Загруженная книга; пусто — удалять нечего. */
+    private string $stored = '';
+    /** Освобождается при нехватке памяти, чтобы хватило на ответ. */
+    private ?string $spare = null;
 
     public function process()
     {
@@ -61,8 +65,62 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         $this->allowedTags   = trim($this->modx->getOption('mpc_allowed_tags', null, ''));
         $this->allowModxTags = (bool)$this->modx->getOption('mpc_allow_modx_tags', null, false);
 
-        $mode = $this->getProperty('mode', 'preview');
-        return $mode === 'apply' ? $this->doApply() : $this->doPreview();
+        $this->answerFatal();
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(60);
+        }
+        try {
+            $result = $this->getProperty('mode', 'preview') === 'apply' ? $this->doApply() : $this->doPreview();
+        } catch (\MpcServices\Handlers\Lexicon\WorkbookRejected $e) {
+            $result = $this->failure($e->getMessage());
+        } catch (\Throwable $e) {
+            $this->modx->log(modX::LOG_LEVEL_ERROR, '[MIGXPageConfigurator] Импорт словарей: ' . get_class($e) . ': '
+                . $e->getMessage() . ' (' . $e->getFile() . ':' . $e->getLine() . ')');
+            $result = $this->failure($this->modx->lexicon('mpc_err_cannot_read_file'));
+        }
+        $this->spare = null;
+        $this->dropStored();
+        return $result;
+    }
+
+    /** Нехватку памяти и времени перехватить нельзя: ответ отдаётся при завершении процесса. */
+    private function answerFatal(): void
+    {
+        $this->spare = str_repeat(' ', 262144);
+        register_shutdown_function(function (): void {
+            $error = error_get_last();
+            if ($this->spare === null || !$error || !($error['type'] & (E_ERROR | E_CORE_ERROR | E_COMPILE_ERROR))) {
+                return;
+            }
+            $this->spare = null;
+            $this->dropStored();
+            if (headers_sent()) {
+                return;
+            }
+            while (ob_get_level() > 0 && @ob_end_clean()) {
+                continue;
+            }
+            http_response_code(200);
+            header('Content-Type: application/json; charset=UTF-8');
+            echo json_encode([
+                'success' => false,
+                'message' => 'Книга не принята: слишком большая для этого сервера, разделите её на части',
+                'total' => 0, 'data' => [], 'object' => [],
+            ], JSON_UNESCAPED_UNICODE);
+        });
+    }
+
+    private function dropStored(): void
+    {
+        if ($this->stored !== '') {
+            @unlink($this->stored);
+            $this->stored = '';
+        }
+    }
+
+    private function read(string $stored): array
+    {
+        return \MpcServices\Handlers\Lexicon\WorkbookReader::read($stored, $this->tmpDir(), $this->maxMb());
     }
 
     private function maxMb(): int
@@ -90,7 +148,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         // webroot). uniqid() предсказуем по microtime → перебираем; берём
         // криптослучайный токен. Формат imp_<hex> проходит regex в doApply.
         $token  = 'imp_' . bin2hex(random_bytes(16));
-        $stored = $tmpDir . $token . '.' . $ext;
+        $stored = $this->stored = $tmpDir . $token . '.' . $ext;
         if (!@move_uploaded_file($_FILES['file']['tmp_name'], $stored)) {
             // Настоящая загрузка с упавшим move (диск/права) → ошибка, а не
             // тихий copy в обход is_uploaded_file. copy-фолбэк — только для
@@ -101,12 +159,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
             @copy($_FILES['file']['tmp_name'], $stored);
         }
 
-        try {
-            $sheets = \MpcServices\Handlers\Lexicon\WorkbookReader::read($stored, $this->tmpDir(), $this->maxMb());
-        } catch (\Throwable $e) {
-            @unlink($stored);
-            return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file') . ': ' . $e->getMessage());
-        }
+        $sheets = $this->read($stored);
 
         // Паспорт выгрузки: без снимка сравнить три стороны нечем, и импорт
         // превратился бы в слепую перезапись — ровно то, из-за чего старый
@@ -114,20 +167,19 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         $snapshotId = \MpcServices\Handlers\Lexicon\LexiconBatchService::snapshotIdFrom($sheets);
         $reject     = $this->service()->snapshots()->reject($snapshotId);
         if ($snapshotId === '' || $reject !== '') {
-            @unlink($stored);
             return $this->failure(\MpcServices\Handlers\Lexicon\LexiconBatchService::snapshotErrorText($snapshotId === '' ? 'no-snapshot' : $reject));
         }
 
         $sheetsPlan = $this->service()->sheetPlan($sheets);
+        unset($sheets);
         $desired    = $this->service()->desiredFromPlan($sheetsPlan, null);
 
-        $result = $this->service()->planImport($desired, $snapshotId);
+        $result = $this->service()->planImport($desired, $snapshotId, true);
         if ($result['error'] !== '') {
-            @unlink($stored);
             return $this->failure(\MpcServices\Handlers\Lexicon\LexiconBatchService::snapshotErrorText($result['error']));
         }
 
-        $byRid = $this->summaryByRid($result['ops']);
+        $byRid = $result['byRid'];
         $plan  = [];
         foreach ($sheetsPlan as $sp) {
             $stats = $byRid[$sp['target']] ?? [];
@@ -150,18 +202,19 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         }
 
         if (empty($plan)) {
-            @unlink($stored);
             return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file'));
         }
 
-        return $this->success('', [
+        $preview = [
             'token'     => $token . '.' . $ext,
             'plan'      => $plan,
             'summary'   => $result['summary'],
             'conflicts' => $this->conflictRows($result['conflicts']),
             'snapshot'  => $result['snapshot'],
             'resources' => $this->resourcesWithTitles($this->service()->store()->existingRids($this->defaultLang)),
-        ]);
+        ];
+        $this->stored = ''; // книга нужна для применения
+        return $this->success('', $preview);
     }
 
     /**
@@ -203,6 +256,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         if (!is_file($stored)) {
             return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file'));
         }
+        $this->stored = $stored;
 
         $selRaw = $this->getProperty('selections', '[]');
         $selections = is_array($selRaw) ? $selRaw : json_decode((string)$selRaw, true);
@@ -214,11 +268,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
             }
         }
 
-        try {
-            $sheets = \MpcServices\Handlers\Lexicon\WorkbookReader::read($stored, $this->tmpDir(), $this->maxMb());
-        } catch (\Throwable $e) {
-            return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file') . ': ' . $e->getMessage());
-        }
+        $sheets = $this->read($stored);
 
         // Снимок нужен и на применении: план считается заново по актуальному
         // состоянию файлов, а не берётся из превью — между превью и apply
@@ -230,37 +280,36 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         }
 
         $sheetsPlan = $this->service()->sheetPlan($sheets);
+        unset($sheets);
         $desired    = $this->service()->desiredFromPlan($sheetsPlan, $byId);
+        unset($sheetsPlan);
         if (empty($desired)) {
             return $this->failure($this->modx->lexicon('mpc_err_cannot_read_file'));
         }
 
-        $result = $this->service()->planImport($desired, $snapshotId);
-        if ($result['error'] !== '') {
-            return $this->failure(\MpcServices\Handlers\Lexicon\LexiconBatchService::snapshotErrorText($result['error']));
+        $applied = $this->service()->importBook($desired, $snapshotId, $this->resolutions());
+        if ($applied['error'] !== '') {
+            return $this->failure(\MpcServices\Handlers\Lexicon\LexiconBatchService::snapshotErrorText($applied['error']));
         }
+        $this->clearPending($applied['written']);
 
-        $applied = $this->service()->apply($result['ops'], $this->resolutions(), ['tag' => 'import']);
-        $this->clearPending($applied['appliedOps']);
-
-        @unlink($stored);
         $this->modx->cacheManager->refresh(['lexicon_topics' => []]);
+        $summary = $applied['summary'];
 
         $unresolved = count($applied['conflicts']);
         $message = 'Записано значений: ' . $applied['applied']
             . ', очищено: ' . $applied['cleared']
-            . ', без изменений: ' . (int)($applied['summary'][\MpcServices\Handlers\Lexicon\LexiconMerge::NOOP] ?? 0)
-            . ($unresolved > 0 ? ', ждут решения: ' . $unresolved : '')
-            . (!empty($applied['stale']) ? ', пропущено из-за правки в процессе: ' . count($applied['stale']) : '');
+            . ', без изменений: ' . ($summary[\MpcServices\Handlers\Lexicon\LexiconMerge::NOOP] ?? 0)
+            . ($unresolved > 0 ? ', ждут решения: ' . $unresolved : '');
 
         return $this->success($message, [
             'applied'   => $applied['applied'],
             'cleared'   => $applied['cleared'],
-            'stale'     => $this->conflictRows($applied['stale']),
+            'stale'     => [], // сверка и запись идут под одной блокировкой
             'conflicts' => $this->conflictRows($applied['conflicts']),
             'failed'    => $applied['failed'],
             'backup'    => $applied['backup'],
-            'summary'   => $applied['summary'],
+            'summary'   => $summary,
         ]);
     }
 
@@ -278,18 +327,6 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
             );
         }
         return $this->service;
-    }
-
-    /** Сводка действий плана по файлу лексикона: rid => (действие => счётчик). */
-    private function summaryByRid(array $ops): array
-    {
-        $out = [];
-        foreach ($ops as $op) {
-            $rid = (string)($op['rid'] ?? '');
-            $act = (string)($op['action'] ?? '');
-            $out[$rid][$act] = (int)($out[$rid][$act] ?? 0) + 1;
-        }
-        return $out;
     }
 
     /** Конфликты и пропуски в виде строк для грида превью. */
@@ -339,21 +376,14 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
     }
 
     /** Снять с реестра непереведённых ключи, которым импорт дал перевод. */
-    private function clearPending(array $appliedOps): void
+    private function clearPending(array $written): void
     {
+        unset($written[$this->defaultLang]);
         $pending = new \MpcServices\Handlers\PendingTranslations($this->lexiconBase);
-        foreach ($appliedOps as $op) {
-            $lang = (string)($op['lang'] ?? '');
-            if ($lang === '' || $lang === $this->defaultLang) {
-                continue;
+        foreach ($written as $lang => $byRid) {
+            foreach ($byRid as $rid => $keys) {
+                $pending->removeAll((string)$lang, (string)$rid, $keys);
             }
-            if ((string)($op['action'] ?? '') !== \MpcServices\Handlers\Lexicon\LexiconMerge::WRITE) {
-                continue;
-            }
-            if (trim((string)($op['desired'] ?? '')) === '') {
-                continue;
-            }
-            $pending->remove($lang, (string)$op['rid'], (string)$op['key']);
         }
     }
 
@@ -375,17 +405,15 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
     private function tmpDir(): string
     {
         $dir = $this->modx->getCachePath() . 'mpc_import/';
-        if (!is_dir($dir)) {
-            mkdir($dir, 0777, true);
-        }
+        \MpcServices\Handlers\Support\Dir::make($dir);
         return $dir;
     }
 
-    /** Удаляет временные файлы старше часа. */
+    /** Удаляет временные файлы старше 15 минут. */
     private function gcTmp(string $dir): void
     {
         foreach (glob($dir . '*') ?: [] as $f) {
-            if (is_file($f) && (time() - (int)@filemtime($f)) > 3600) {
+            if (is_file($f) && (time() - (int)@filemtime($f)) > 900) {
                 @unlink($f);
             }
         }

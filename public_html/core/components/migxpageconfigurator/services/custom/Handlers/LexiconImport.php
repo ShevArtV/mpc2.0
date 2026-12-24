@@ -28,6 +28,8 @@ class LexiconImport
 
     /** Имя служебного (скрытого) листа-манифеста «вкладка → файл лексикона». */
     public const MANIFEST_SHEET = '__mpc';
+    /** Код языка с необязательным регионом: `ru`, `pt-BR`, `zh_CN`. */
+    public const LANGUAGE = '/^[a-z]{2,3}([-_][a-zA-Z]{2,4})?\z/';
     /** Имя служебного (скрытого) листа с паспортом выгрузки. */
     public const META_SHEET = '_meta';
     /** Жёсткий лимит Excel на длину имени листа. */
@@ -160,7 +162,10 @@ class LexiconImport
             if (in_array($hl, self::CONTEXT_HEADERS, true)) {
                 continue;
             }
-            $langCols[(int)$i] = trim($h);
+            // посторонняя колонка (примечания, `en/../..`) языком не считается
+            if (preg_match(self::LANGUAGE, trim($h))) {
+                $langCols[(int)$i] = trim($h);
+            }
         }
         return ['keyIdx' => $keyIdx, 'langCols' => $langCols];
     }
@@ -179,7 +184,10 @@ class LexiconImport
         $langCols = $h['langCols'];
 
         $data = [];
-        foreach ($rows as $r) {
+        foreach ($rows as $i => $r) {
+            if ($i % 256 === 0) {
+                Lexicon\WorkbookLimits::checkRoom();
+            }
             $key = trim((string)($r[$keyIdx] ?? ''));
             if ($key === '') {
                 continue;

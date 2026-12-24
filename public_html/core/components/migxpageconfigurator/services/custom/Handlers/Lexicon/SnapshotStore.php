@@ -2,6 +2,9 @@
 
 namespace MpcServices\Handlers\Lexicon;
 
+use MpcServices\Handlers\Support\Dir;
+use MpcServices\Handlers\Support\PathName;
+
 /**
  * Хранилище снимков лексиконов: неизменяемая копия того, что ушло менеджеру в
  * XLSX. Снимок — база трёхстороннего сравнения при импорте ({@see LexiconMerge}):
@@ -70,47 +73,32 @@ class SnapshotStore
                 'rids'  => array_values(array_map('strval', (array)($scope['rids'] ?? []))),
                 'langs' => array_values(array_map('strval', (array)($scope['langs'] ?? []))),
             ],
-            'entries'        => $entries,
         ];
 
         $this->ensureDir();
-        $path = $this->basePath . $id . '.json';
-        // JSON_PARTIAL_OUTPUT_ON_ERROR не ставим: снимок с дырами хуже, чем его
-        // отсутствие — импорт по неполной базе даст ложные «конфликтов нет».
-        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($json === false) {
-            throw new \RuntimeException('snapshot encode failed: ' . json_last_error_msg());
-        }
-        if (file_put_contents($path, $json, LOCK_EX) === false) {
-            throw new \RuntimeException('snapshot write failed: ' . $path);
-        }
+        SnapshotFile::write($this->basePath . $id . '.json', $payload, $entries);
         return $id;
     }
 
-    /** Снимок по идентификатору. null — нет такого, битый или чужой формат. */
+    /** Снимок целиком. null — нет такого, битый или чужой формат. */
     public function load(string $id): ?array
     {
-        if (!preg_match(self::ID_PATTERN, $id)) {
-            return null;
-        }
-        $path = $this->basePath . $id . '.json';
-        if (!is_file($path)) {
-            return null;
-        }
-        $data = json_decode((string)file_get_contents($path), true);
-        if (!is_array($data) || !isset($data['entries']) || !is_array($data['entries'])) {
-            return null;
-        }
-        if ((int)($data['format_version'] ?? 0) !== self::FORMAT_VERSION) {
-            return null; // чужая/будущая версия формата — слепой импорт запрещён
-        }
-        return $data;
+        $file = $this->open($id);
+        return $file === null ? null : $file->meta + ['entries' => $file->entries()];
+    }
+
+    /** Снимок для чтения по одному словарю. null — как у {@see self::load}. */
+    public function open(string $id): ?SnapshotFile
+    {
+        $file = preg_match(self::ID_PATTERN, $id) ? SnapshotFile::open($this->basePath . $id . '.json') : null;
+        // чужая/будущая версия формата — слепой импорт запрещён
+        return $file !== null && (int)($file->meta['format_version'] ?? 0) === self::FORMAT_VERSION ? $file : null;
     }
 
     /** Есть ли пригодный снимок (без разбора содержимого вызывающим). */
     public function exists(string $id): bool
     {
-        return $this->load($id) !== null;
+        return $this->open($id) !== null;
     }
 
     /**
@@ -119,14 +107,11 @@ class SnapshotStore
      */
     public function reject(string $id): string
     {
-        if (!preg_match(self::ID_PATTERN, $id) || !is_file($this->basePath . $id . '.json')) {
+        $file = preg_match(self::ID_PATTERN, $id) ? SnapshotFile::open($this->basePath . $id . '.json') : null;
+        if ($file === null) {
             return 'unknown';
         }
-        $data = json_decode((string)file_get_contents($this->basePath . $id . '.json'), true);
-        if (!is_array($data) || !isset($data['entries'])) {
-            return 'unknown';
-        }
-        return (int)($data['format_version'] ?? 0) === self::FORMAT_VERSION ? '' : 'format';
+        return (int)($file->meta['format_version'] ?? 0) === self::FORMAT_VERSION ? '' : 'format';
     }
 
     /** Удалить снимок. */
@@ -165,34 +150,36 @@ class SnapshotStore
     }
 
     /**
-     * Бэкап содержимого лексиконов перед разрушающей операцией (чистка мёртвых
-     * ключей). Кладётся в `<base>/backup-<tag>-<дата>/<lang>/<rid>.json` и
-     * подчищается тем же sweep по возрасту.
-     *
-     * @param array $entries rid => lang => key => value
-     * @return string путь к каталогу бэкапа
+     * Каталог бэкапа перед разрушающей операцией: `<base>/backup-<tag>-<дата>/`.
+     * Файлы в него кладёт {@see self::backupFile}, убирает sweep по возрасту.
      */
-    public function backup(string $tag, array $entries): string
+    public function backupDir(string $tag): string
     {
         $tag = preg_replace('/[^a-z0-9_-]+/i', '-', $tag) ?: 'prune';
-        $dir = $this->basePath . 'backup-' . $tag . '-' . date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '/';
         $this->ensureDir();
-        foreach ($entries as $rid => $byLang) {
-            foreach ((array)$byLang as $lang => $kv) {
-                $target = $dir . basename((string)$lang) . '/';
-                if (!is_dir($target) && !mkdir($target, 0755, true) && !is_dir($target)) {
-                    throw new \RuntimeException('Не создан каталог бэкапа: ' . $target);
-                }
-                if (file_put_contents(
-                    $target . \MpcServices\Handlers\Support\PathName::base((string)$rid) . '.json',
-                    (string)json_encode($kv, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
-                    LOCK_EX
-                ) === false) {
-                    throw new \RuntimeException('Не записан бэкап лексикона: ' . $target . $rid);
-                }
-            }
+        return $this->basePath . 'backup-' . $tag . '-' . date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '/';
+    }
+
+    /** Копия одного словаря: `<каталог бэкапа>/<lang>/<rid>.json`. */
+    public function backupFile(string $dir, string $lang, string $rid, array $kv): void
+    {
+        $target = $this->backupPath($dir, $lang, $rid);
+        Dir::make(dirname($target));
+        $json = json_encode($kv, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if ($json === false || file_put_contents($target, $json, LOCK_EX) === false) {
+            throw new \RuntimeException('Не записан бэкап лексикона: ' . $target);
         }
-        return $dir;
+    }
+
+    /** Прежнее содержимое словаря из бэкапа. */
+    public function backupOf(string $dir, string $lang, string $rid): array
+    {
+        return (array)json_decode((string)file_get_contents($this->backupPath($dir, $lang, $rid)), true);
+    }
+
+    private function backupPath(string $dir, string $lang, string $rid): string
+    {
+        return $dir . PathName::base($lang) . '/' . PathName::base($rid) . '.json';
     }
 
     /** Создать каталог хранилища и закрыть его от прямой отдачи. */

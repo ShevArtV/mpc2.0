@@ -43,7 +43,7 @@ class PendingTranslations
         // Компоненты пути приходят из вызывающего кода — отсекаем traversal.
         // Срез безопасен: lang = [a-z]{2,8}, rid санитизируется до
         // [a-zA-Z0-9_-] выше по стеку, так что для валидных значений это no-op.
-        return $this->lexiconBasePath . basename($lang) . '/.pending/' . PathName::base($rid) . '.json';
+        return $this->lexiconBasePath . PathName::base($lang) . '/.pending/' . PathName::base($rid) . '.json';
     }
 
     /** Список непереведённых ключей языка/ресурса (пусто, если файла нет). */
@@ -83,9 +83,19 @@ class PendingTranslations
     /** Снять ключ с pending (перевод введён). No-op, если ключа там нет. */
     public function remove(string $lang, string $rid, string $key): void
     {
-        LexiconLock::run($this->lexiconBasePath, function () use ($lang, $rid, $key): void {
+        $this->removeAll($lang, $rid, [$key]);
+    }
+
+    /**
+     * Снять несколько ключей одного файла за одно чтение и запись.
+     *
+     * @param string[] $translated
+     */
+    public function removeAll(string $lang, string $rid, array $translated): void
+    {
+        LexiconLock::run($this->lexiconBasePath, function () use ($lang, $rid, $translated): void {
             $keys     = $this->load($lang, $rid);
-            $filtered = array_values(array_filter($keys, static fn($k) => $k !== $key));
+            $filtered = array_values(array_diff($keys, $translated));
             if (count($filtered) !== count($keys)) {
                 $this->save($lang, $rid, $filtered);
             }

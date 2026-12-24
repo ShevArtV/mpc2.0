@@ -181,46 +181,93 @@ class LexiconBatchService
      * от старого значения невозможно, поэтому вместо слепого импорта
      * возвращается ошибка со ссылкой на повторный экспорт.
      *
+     * Совпавшие и пустые ячейки в `ops` не попадают, только в счётчики: в
+     * обычной книге их почти все, и они занимали основную память импорта.
+     *
      * @param array  $desired    lang => rid => key => value (разобранная книга)
      * @param string $snapshotId из скрытого листа `_meta`
-     * @return array{error:string,ops:array,summary:array,conflicts:array,snapshot:array}
+     * @param bool   $preview    только показ: в `ops` остаются одни конфликты
+     *
+     * @return array{error:string,ops:array,summary:array,byRid:array,conflicts:array,snapshot:array}
      */
-    public function planImport(array $desired, string $snapshotId): array
+    public function planImport(array $desired, string $snapshotId, bool $preview = false): array
     {
-        $empty = ['ops' => [], 'summary' => [], 'conflicts' => [], 'snapshot' => []];
-
-        if ($snapshotId === '') {
-            return ['error' => 'no-snapshot'] + $empty;
-        }
-        $reject = $this->snapshots->reject($snapshotId);
-        if ($reject !== '') {
-            return ['error' => $reject] + $empty; // unknown | format
-        }
-        $snapshot = $this->snapshots->load($snapshotId);
-        if ($snapshot === null) {
-            return ['error' => 'unknown'] + $empty;
+        $empty = ['ops' => [], 'summary' => [], 'byRid' => [], 'conflicts' => [], 'snapshot' => []];
+        $snapshot = $this->snapshotFor($snapshotId);
+        if ($snapshot['error'] !== '') {
+            return $snapshot + $empty;
         }
 
-        $base = self::baseFromSnapshot($snapshot);
-        $ops  = $this->store->withLock(function (LexiconStore $s) use ($base, $desired): array {
-            $current = [];
-            foreach ($desired as $lang => $byRid) {
-                foreach ((array)$byRid as $rid => $_) {
-                    $current[(string)$lang][(string)$rid] = $s->read((string)$lang, (string)$rid);
+        $base    = $snapshot['base'];
+        $summary = LexiconMerge::summary([]);
+        $byRid   = [];
+        $ops     = $this->store->withLock(static function (LexiconStore $s) use ($base, $desired, $preview, &$summary, &$byRid): array {
+            $ops = [];
+            foreach ($desired as $lang => $files) {
+                foreach ((array)$files as $rid => $entries) {
+                    WorkbookLimits::checkInclude($s->path((string)$lang, (string)$rid));
+                    $current = $s->read((string)$lang, (string)$rid);
+                    foreach (LexiconImporter::ops((string)$lang, (string)$rid, $base->part((string)$lang, (string)$rid), $current, (array)$entries) as $op) {
+                        $action = $op['action'];
+                        $summary[$action]++;
+                        $summary['total']++;
+                        $byRid[$rid][$action] = ($byRid[$rid][$action] ?? 0) + 1;
+                        if ($action === LexiconMerge::CONFLICT
+                            || (!$preview && $action !== LexiconMerge::NOOP && $action !== LexiconMerge::SKIP)) {
+                            $ops[] = $op;
+                        }
+                    }
                 }
             }
-            return LexiconMerge::plan($base, $desired, $current);
+            return $ops;
         });
 
         return [
             'error'     => '',
             'ops'       => $ops,
-            'summary'   => LexiconMerge::summary($ops),
+            'summary'   => $summary,
+            'byRid'     => $byRid,
             'conflicts' => LexiconMerge::conflicts($ops),
-            'snapshot'  => [
-                'snapshot_id' => $snapshot['snapshot_id'] ?? $snapshotId,
-                'exported_at' => $snapshot['exported_at'] ?? '',
-                'scope'       => $snapshot['scope'] ?? [],
+            'snapshot'  => $snapshot['snapshot'],
+        ];
+    }
+
+    /**
+     * Импорт книги из админки: сверка со снимком и запись одним проходом.
+     *
+     * @param array $desired lang => rid => key => value; освобождается по ходу
+     * @return array{error:string} и результат {@see LexiconImporter::run}
+     */
+    public function importBook(array &$desired, string $snapshotId, array $resolutions = []): array
+    {
+        $snapshot = $this->snapshotFor($snapshotId);
+        if ($snapshot['error'] !== '') {
+            return ['error' => $snapshot['error']];
+        }
+        return ['error' => ''] + (new LexiconImporter($this->store, $this->snapshots))->run($snapshot['base'], $desired, $resolutions);
+    }
+
+    /** @return array{error:string,base?:SnapshotFile,snapshot?:array} снимок выгрузки или причина, почему его нет */
+    private function snapshotFor(string $snapshotId): array
+    {
+        if ($snapshotId === '') {
+            return ['error' => 'no-snapshot'];
+        }
+        $reject = $this->snapshots->reject($snapshotId);
+        if ($reject !== '') {
+            return ['error' => $reject]; // unknown | format
+        }
+        $file = $this->snapshots->open($snapshotId);
+        if ($file === null) {
+            return ['error' => 'unknown'];
+        }
+        return [
+            'error'    => '',
+            'base'     => $file,
+            'snapshot' => [
+                'snapshot_id' => $file->meta['snapshot_id'] ?? $snapshotId,
+                'exported_at' => $file->meta['exported_at'] ?? '',
+                'scope'       => $file->meta['scope'] ?? [],
             ],
         ];
     }
@@ -272,27 +319,13 @@ class LexiconBatchService
         $atomic = !empty($opts['atomic']);
 
         return $this->store->withLock(function (LexiconStore $s) use ($ops, $resolutions, $dryRun, $tag, $atomic): array {
-            $current  = $s->currentFor($ops);
+            // свежие значения нужны только решениям по конфликтам
+            $current  = $s->currentFor(LexiconMerge::conflicts($ops));
             $resolved = [];
             foreach ($ops as $op) {
                 if (($op['action'] ?? '') === LexiconMerge::CONFLICT) {
-                    $addr = self::address($op);
-                    $raw  = $resolutions[$addr] ?? '';
-                    // Решение приходит либо строкой, либо парой с тем серверным
-                    // значением, которое менеджеру ПОКАЗАЛИ. Второе точнее:
-                    // между показом конфликта и нажатием кнопки файл могли
-                    // переписать, и тогда решение принято по устаревшим данным.
-                    $decision = is_array($raw) ? (string)($raw['decision'] ?? '') : (string)$raw;
-                    if ($decision === '') {
-                        $resolved[] = $op; // не решено — так и остаётся конфликтом
-                        continue;
-                    }
                     $fresh = $current[$op['lang']][$op['rid']][$op['key']] ?? null;
-                    $op['seenCurrent'] = is_array($raw) && array_key_exists('seen', $raw)
-                        ? ($raw['seen'] === null ? null : (string)$raw['seen'])
-                        : $op['current'];
-                    $resolved[] = LexiconMerge::resolve($op, $decision, $fresh === null ? null : (string)$fresh);
-                    continue;
+                    $op    = LexiconImporter::decide($op, $resolutions, $fresh === null ? null : (string)$fresh);
                 }
                 $resolved[] = $op;
             }
@@ -384,15 +417,17 @@ class LexiconBatchService
      * данные. Служебные листы пропускаются, нераспознанные остаются с пустым
      * target — их менеджер сопоставляет руками в превью, а CLI пропускает.
      *
-     * @param array $sheets результат {@see WorkbookReader::read}
+     * @param array $sheets результат {@see WorkbookReader::read}; листы освобождаются по ходу
      */
-    public function sheetPlan(array $sheets): array
+    public function sheetPlan(array &$sheets): array
     {
         $existingRids = $this->store->existingRids($this->defaultLang);
         $manifests    = self::collectManifests($sheets);
 
         $out = [];
-        foreach ($sheets as $i => $s) {
+        foreach (array_keys($sheets) as $i) {
+            $s = $sheets[$i];
+            unset($sheets[$i]);
             if (\MpcServices\Handlers\LexiconImport::isServiceSheet($s['sheet'])) {
                 continue;
             }
@@ -438,14 +473,18 @@ class LexiconBatchService
             if (!is_file($this->store->path($this->defaultLang, $target))) {
                 continue;
             }
+            $count = 0;
             foreach ($sp['data'] as $key => $langVals) {
+                if (++$count % 256 === 0) {
+                    WorkbookLimits::checkRoom();
+                }
                 foreach ($langVals as $lang => $value) {
                     // Заголовок колонки под контролем загружающего: 'en/../..'
                     // увёл бы запись за пределы каталога лексиконов, а
                     // basename превратил бы мусор в правдоподобный язык —
                     // поэтому проверяем ИСХОДНУЮ строку заголовка целиком.
                     $lang = (string)$lang;
-                    if (!preg_match('/^[a-z]{2,8}$/', $lang)) {
+                    if (!preg_match(\MpcServices\Handlers\LexiconImport::LANGUAGE, $lang)) {
                         continue;
                     }
                     $desired[$lang][$target][(string)$key] = (string)$value;

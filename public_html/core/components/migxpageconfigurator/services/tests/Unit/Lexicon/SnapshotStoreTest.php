@@ -80,7 +80,9 @@ class SnapshotStoreTest extends TestCase
     public function testBackupStoresFilesPerLanguage(): void
     {
         $s   = new SnapshotStore($this->dir);
-        $dir = $s->backup('prune', ['10' => ['ru' => ['a' => 'значение']]]);
+        $dir = $s->backupDir('prune');
+        $s->backupFile($dir, 'ru', '10', ['a' => 'значение']);
+        $this->assertSame(['a' => 'значение'], $s->backupOf($dir, 'ru', '10'));
 
         $file = $dir . 'ru/10.json';
         $this->assertFileExists($file);

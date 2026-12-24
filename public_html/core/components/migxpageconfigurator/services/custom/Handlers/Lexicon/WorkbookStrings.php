@@ -19,23 +19,34 @@ final class WorkbookStrings extends CachingStrategyFactory implements CachingStr
 {
     /** @var string[] */
     private array $strings = [];
+    private WorkbookGuard $guard;
 
-    public static function reader(): Reader
+    public function __construct(WorkbookGuard $guard)
+    {
+        $this->guard = $guard;
+    }
+
+    /** Даты читаются текстом в том виде, в каком их показывает таблица. */
+    public static function reader(WorkbookGuard $guard): Reader
     {
         $helpers  = new HelperFactory();
-        $managers = new ManagerFactory($helpers, new self());
+        $managers = new ManagerFactory($helpers, new self($guard));
         $entities = new InternalEntityFactory($managers, $helpers);
 
-        return new Reader(new OptionsManager(), $helpers->createGlobalFunctionsHelper(), $entities, $managers);
+        $reader = new Reader(new OptionsManager(), $helpers->createGlobalFunctionsHelper(), $entities, $managers);
+        $reader->setShouldFormatDates(true);
+
+        return $reader;
     }
 
     public function createBestCachingStrategy($sharedStringsUniqueCount, $tempFolder, $helperFactory): CachingStrategyInterface
     {
-        return new self();
+        return new self($this->guard);
     }
 
     public function addStringForIndex($sharedString, $sharedStringIndex): void
     {
+        $this->guard->checkTime();
         $this->strings[$sharedStringIndex] = $sharedString;
     }
 

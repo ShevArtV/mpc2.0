@@ -2,7 +2,11 @@
 
 namespace MpcServices\Handlers\Lexicon;
 
+use MpcServices\Handlers\Support\Dir;
 use MpcServices\Handlers\Support\PathName;
+use OpenSpout\Common\Entity\Cell;
+use OpenSpout\Common\Entity\Cell\FormulaCell;
+use OpenSpout\Reader\Exception\InvalidValueException;
 
 /**
  * Чтение книги импорта (xlsx или ZIP из xlsx) в плоский список листов.
@@ -21,7 +25,17 @@ class WorkbookReader
      */
     public static function read(string $path, string $tmpDir, int $maxMb = WorkbookGuard::DEFAULT_MAX_MB): array
     {
-        $guard = new WorkbookGuard($maxMb);
+        return WorkbookXml::quiet(static function () use ($path, $tmpDir, $maxMb): array {
+            try {
+                return self::readFile($path, $tmpDir, new WorkbookGuard($maxMb));
+            } catch (InvalidValueException $e) {
+                WorkbookLimits::fail('неверное число или дата в ячейке');
+            }
+        });
+    }
+
+    private static function readFile(string $path, string $tmpDir, WorkbookGuard $guard): array
+    {
         $guard->checkFile($path);
         if (!preg_match('/\.zip$/i', $path)) {
             $guard->checkBook($path);
@@ -34,7 +48,7 @@ class WorkbookReader
             return [];
         }
         $exDir = rtrim($tmpDir, '/') . '/x_' . bin2hex(random_bytes(8)) . '/';
-        mkdir($exDir, 0777, true);
+        Dir::make($exDir);
 
         try {
             return self::readZip($zip, $exDir, $guard);
@@ -94,22 +108,21 @@ class WorkbookReader
     }
 
     /** @return array<int,array{file:string,book:string,sheet:string,headers:array,rows:array}> */
-    public static function readXlsx(string $path, string $fileLabel, string $book, ?WorkbookGuard $guard = null): array
+    private static function readXlsx(string $path, string $fileLabel, string $book, WorkbookGuard $guard): array
     {
-        if (!$guard) {
-            $guard = new WorkbookGuard();
-            $guard->checkFile($path);
-            $guard->checkBook($path);
-        }
-        $reader = WorkbookStrings::reader();
+        $reader = WorkbookStrings::reader($guard);
         $reader->open($path);
         $sheets = [];
         foreach ($reader->getSheetIterator() as $sheet) {
+            if ($guard->isSkipped($sheet->getIndex())) {
+                continue;
+            }
+            $guard->checkTime();
             $headers = [];
             $rows    = [];
             $idx = 0;
             foreach ($sheet->getRowIterator() as $row) {
-                $cells = $row->toArray();
+                $cells = array_map([self::class, 'value'], $row->getCells());
                 $guard->checkText($cells);
                 if ($idx === 0) {
                     $headers = $cells;
@@ -128,5 +141,28 @@ class WorkbookReader
         }
         $reader->close();
         return $sheets;
+    }
+
+    /**
+     * Значение ячейки одним числом, строкой или флагом. Дата приходит объектом,
+     * если библиотека не нашла для неё формата, длительность — интервалом.
+     *
+     * @return string|int|float|bool|null
+     */
+    private static function value(Cell $cell)
+    {
+        // Текст, начатый со знака «=», библиотека тоже считает формулой — без итога.
+        $value = ($cell instanceof FormulaCell ? $cell->getComputedValue() : null) ?? $cell->getValue();
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d H:i:s');
+        }
+        if ($value instanceof \DateInterval) {
+            $hours = (is_int($value->days) ? $value->days : $value->d) * 24 + $value->h;
+            return $value->format('%r') . $hours . $value->format(':%I:%S');
+        }
+        if ($value !== null && !is_scalar($value)) {
+            WorkbookLimits::fail('значение ячейки не читается');
+        }
+        return $value;
     }
 }

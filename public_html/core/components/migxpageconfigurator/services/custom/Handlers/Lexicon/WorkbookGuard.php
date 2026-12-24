@@ -33,6 +33,8 @@ class WorkbookGuard
 
     private WorkbookLimits $limits;
     private int $books = 0;
+    /** @var array<int,bool> номера листов без таблицы в последней проверенной книге */
+    private array $skipped = [];
 
     public function __construct(int $maxMb = self::DEFAULT_MAX_MB)
     {
@@ -78,9 +80,28 @@ class WorkbookGuard
         $this->limits->addReadRow($cells);
     }
 
+    public function checkTime(): void
+    {
+        $this->limits->checkTime();
+    }
+
+    /** Лист без таблицы (диаграмма, диалог, пустой) чтение не открывает. */
+    public function isSkipped(int $sheet): bool
+    {
+        return isset($this->skipped[$sheet]);
+    }
+
     /** Проверить книгу xlsx целиком; нарушение — исключение. */
     public function checkBook(string $path): void
     {
+        WorkbookXml::quiet(function () use ($path): void {
+            $this->checkArchive($path);
+        });
+    }
+
+    private function checkArchive(string $path): void
+    {
+        $this->skipped = [];
         if (++$this->books > self::MAX_BOOKS) {
             WorkbookLimits::fail('слишком много книг в архиве');
         }
@@ -111,8 +132,10 @@ class WorkbookGuard
         if ($strings !== null) {
             $tree->scan($this->part($zip, $strings), ['sst' => 1]);
         }
-        foreach ($sheets as $sheet) {
-            $tree->scan($this->part($zip, $sheet), self::SHEET_ROOTS);
+        foreach ($sheets as $index => $sheet) {
+            if ($sheet === null || !$tree->scan($this->part($zip, $sheet), self::SHEET_ROOTS)) {
+                $this->skipped[$index] = true;
+            }
         }
         // Общая строка может стоять в каждой ячейке: до проверки прочитанного
         // разбор успевает собрать строку листа целиком.
@@ -141,7 +164,7 @@ class WorkbookGuard
         }
     }
 
-    /** @return array{0:array<string,string>,1:?string,2:?string,3:int} листы по Id, общие строки, стили, цена чтения */
+    /** @return array{0:array<string,array{0:string,1:bool}>,1:?string,2:?string,3:int} таблицы по Id, общие строки, стили, цена чтения */
     private function relations(\ZipArchive $zip): array
     {
         $xml = $this->part($zip, self::RELATIONS);
@@ -157,9 +180,9 @@ class WorkbookGuard
             if ($id === '' || isset($targets[$id])) {
                 WorkbookLimits::fail('повторная ссылка внутри книги');
             }
-            $targets[$id] = $target;
+            $kind         = substr((string)strrchr($type, '/'), 1);
+            $targets[$id] = [$target, $kind === 'worksheet'];
             $this->limits->retain(strlen($id) + strlen($target) + strlen($type) + self::STYLE_BYTES);
-            $kind = substr((string)strrchr($type, '/'), 1);
             if ($kind === 'sharedStrings' || $kind === 'styles') {
                 if (isset($single[$kind])) {
                     WorkbookLimits::fail('повторная ссылка внутри книги');
@@ -179,27 +202,28 @@ class WorkbookGuard
         return ltrim($target, '/');
     }
 
-    /** @return string[] файлы листов; один файл — один лист */
+    /** @return array<int,?string> файлы листов по порядку, null — лист не таблица; один файл — один лист */
     private function sheets(\ZipArchive $zip, array $targets): array
     {
         $xml = $this->part($zip, 'xl/workbook.xml');
         $this->root($xml, 'workbook');
-        $files = [];
+        $files = $order = [];
         while (($name = $xml->nextElement()) !== null) {
             if ($name !== 'sheet') {
                 continue;
             }
             $this->limits->addSheet();
             $this->limits->retain($xml->attributesLength() + self::SHEET_BYTES);
-            $target = $targets[(string)$xml->reader()->getAttribute('r:id')] ?? '';
+            [$target, $table] = $targets[(string)$xml->reader()->getAttribute('r:id')] ?? ['', false];
             $file   = $this->entry(strpos($target, '/xl/') === 0 ? $target : '/xl/' . $target);
             if ($target === '' || isset($files[$file])) {
                 WorkbookLimits::fail('лист без своего файла');
             }
-            $files[$file] = $file;
+            $files[$file] = true;
+            $order[]      = $table ? $file : null;
         }
         $this->limits->addWork($xml->cost());
-        return array_values($files);
+        return $order;
     }
 
     private function checkStyles(WorkbookXml $xml, int $sheets): void

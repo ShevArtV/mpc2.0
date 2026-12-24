@@ -32,7 +32,6 @@ final class WorkbookXml
     private int $attributes = 0; // длина значений атрибутов текущего элемента
     /** @var resource */
     private $file;
-    private bool $errors;
 
     /** @param resource $stream */
     public function __construct(WorkbookLimits $limits, $stream)
@@ -55,7 +54,6 @@ final class WorkbookXml
             }
         }
         $this->checkSource();
-        $this->errors = libxml_use_internal_errors(true);
         libxml_clear_errors();
         $this->xml = new \XMLReader();
         if (!$this->xml->open(stream_get_meta_data($file)['uri'], null, LIBXML_NONET)) {
@@ -65,12 +63,25 @@ final class WorkbookXml
 
     public function __destruct()
     {
-        if (isset($this->errors)) {
-            libxml_clear_errors();
-            libxml_use_internal_errors($this->errors);
-        }
         if (isset($this->file)) {
             fclose($this->file);
+        }
+    }
+
+    /**
+     * Работа с XML, при которой ошибки разбора не выводятся, а копятся: по ним
+     * {@see self::read} отклоняет файл. Прежний режим возвращается сразу после неё.
+     *
+     * @return mixed результат $work
+     */
+    public static function quiet(callable $work)
+    {
+        $previous = libxml_use_internal_errors(true);
+        try {
+            return $work();
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
         }
     }
 
