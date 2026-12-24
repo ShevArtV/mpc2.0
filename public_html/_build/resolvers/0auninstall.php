@@ -22,17 +22,28 @@ if ($options[xPDOTransport::PACKAGE_ACTION] !== xPDOTransport::ACTION_UNINSTALL)
     $core   = MODX_CORE_PATH . 'components/' . $ns . '/';
     $assets = MODX_ASSETS_PATH . 'components/' . $ns . '/';
     $log    = static function ($text, $error = false) use ($modx) {
-        $modx->log($error ? xPDO::LOG_LEVEL_ERROR : xPDO::LOG_LEVEL_INFO, '[MPC] ' . $text);
+        // Обычный уровень журнала сайта — только ошибки, а окно админки пишет мимо файла.
+        $level  = $modx->setLogLevel(xPDO::LOG_LEVEL_INFO);
+        $target = $modx->getLogTarget();
+        foreach ($target === 'FILE' ? [''] : ['', 'FILE'] as $to) {
+            $modx->log($error ? xPDO::LOG_LEVEL_ERROR : xPDO::LOG_LEVEL_INFO, '[MIGXPageConfigurator] ' . $text, $to);
+        }
+        $modx->setLogLevel($level);
     };
     $tree = static function ($dir) {
         return new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+    };
+
+    // MODX при сохранении статического элемента меняет в файле пробелы и переводы строк.
+    $hash = static function ($file) {
+        return md5(trim(preg_replace('/\s+/', ' ', (string)file_get_contents($file))));
     };
 
     /* 1. Файлы сайта. */
     $shipped = [];
     foreach ($tree($transport->path . $transport->signature) as $file) {
         if (preg_match('#/\d+/(?:' . $ns . '/)?((?:elements|console)/.+|exclude_lexicons\.inc\.php)$#', str_replace('\\', '/', (string)$file), $m)) {
-            $shipped[$m[1]] = md5_file((string)$file);
+            $shipped[$m[1]] = $hash((string)$file);
         }
     }
     $sources = [
@@ -56,14 +67,14 @@ if ($options[xPDOTransport::PACKAGE_ACTION] !== xPDOTransport::ACTION_UNINSTALL)
             $rel  = $to . str_replace('\\', '/', substr((string)$file, strlen($dir)));
             $name = substr($rel, 5);
             $own  = strpos($rel, 'core/lexicon/') === 0 ? basename($rel) === 'default.inc.php'
-                : isset($shipped[$name]) && $shipped[$name] === md5_file((string)$file);
+                : isset($shipped[$name]) && $shipped[$name] === $hash((string)$file);
             if (!$own) {
                 $copy[$rel] = (string)$file;
             }
         }
     }
     $exclude = 'exclude_lexicons.inc.php';
-    if (is_file($core . $exclude) && (!isset($shipped[$exclude]) || $shipped[$exclude] !== md5_file($core . $exclude))) {
+    if (is_file($core . $exclude) && (!isset($shipped[$exclude]) || $shipped[$exclude] !== $hash($core . $exclude))) {
         $copy['core/' . $exclude] = $core . $exclude;
     }
     if ($copy) {
@@ -106,6 +117,8 @@ if ($options[xPDOTransport::PACKAGE_ACTION] !== xPDOTransport::ACTION_UNINSTALL)
             if ($class === 'modTemplate') {
                 $used = $modx->getCount('modResource', ['template' => $id]);
                 if ($used || (int)$modx->getOption('default_template') === $id) {
+                    // Без категории: иначе из-за своего же шаблона осталась бы категория пакета.
+                    $modx->prepare('UPDATE ' . $modx->getTableName($class) . ' SET category = 0 WHERE id = ?')->execute([$id]);
                     $log('Оставлено: ' . $label . ' — ' . ($used ? 'используется ресурсами: ' . $used : 'шаблон сайта по умолчанию'));
                     continue;
                 }
@@ -134,6 +147,8 @@ if ($options[xPDOTransport::PACKAGE_ACTION] !== xPDOTransport::ACTION_UNINSTALL)
     }
 
     if ($category) {
+        // Поля TV остаются с данными сайта, но категорию пакета держать не должны.
+        $modx->prepare('UPDATE ' . $modx->getTableName('modTemplateVar') . " SET category = 0 WHERE category = ? AND name IN ('mpc_config', 'contacts')")->execute([$home]);
         $foreign = $modx->getCount('modCategory', ['parent' => $home]);
         foreach (array_keys($content) as $class) {
             $foreign += $modx->getCount($class, ['category' => $home]);
