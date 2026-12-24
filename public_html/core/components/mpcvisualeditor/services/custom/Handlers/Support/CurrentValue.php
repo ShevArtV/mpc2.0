@@ -79,31 +79,65 @@ class CurrentValue
     private function lexicon(array $address): ?string
     {
         $culture = (string)\MpcServices\Handlers\Support\Culture::resolve($this->modx);
-        $core = (string)$this->modx->getOption('core_path', null, MODX_CORE_PATH);
-        $path = (string)$this->modx->getOption(
+        $topics = NameList::fromOption($this->modx, 'mpc_arbitrary_lexicon_topics');
+        $topic = (string)($address['topic'] ?? '');
+        $this->forgetCompiled($culture, $topic !== '' ? [$topic] : $topics);
+        $found = (new \MpcServices\Handlers\ArbitraryLexiconResolver(
+            $this->corePath() . $this->lexiconPath(),
+            (string)\MpcServices\Handlers\Support\Culture::defaultLanguage($this->modx),
+            $topics
+        ))->resolve($topic, (string)$address['key'], $culture);
+        if ($found === null || !empty($found['fromDefault'])) {
+            return null;
+        }
+        $all = $this->dictionary($culture)->all((string)$found['topic']);
+        return isset($all[$address['key']]) ? (string)$all[$address['key']] : null;
+    }
+
+    private function dictionary(string $culture): \MpcServices\Handlers\LexiconWriter
+    {
+        return new \MpcServices\Handlers\LexiconWriter($this->modx, [
+            'culture'              => $culture,
+            'corePath'             => $this->corePath(),
+            'lexiconPath'          => $this->lexiconPath(),
+            'lexiconFilenameField' => (string)$this->modx->getOption('mpc_lexicon_filename_field', null, 'id'),
+            'allowedTags'          => explode(',', (string)$this->modx->getOption('mpc_allowed_tags', null, '')),
+            'allowModxTags'        => (bool)$this->modx->getOption('mpc_allow_modx_tags', null, false),
+        ]);
+    }
+
+    private function corePath(): string
+    {
+        return (string)$this->modx->getOption('core_path', null, MODX_CORE_PATH);
+    }
+
+    private function lexiconPath(): string
+    {
+        return (string)$this->modx->getOption(
             'mpc_lexicon_path',
             null,
             'components/migxpageconfigurator/lexicon/'
         );
-        $topics = NameList::fromOption($this->modx, 'mpc_arbitrary_lexicon_topics');
-        $topic = (string)($address['topic'] ?? '');
-        $found = (new \MpcServices\Handlers\ArbitraryLexiconResolver(
-            $core . $path,
-            (string)\MpcServices\Handlers\Support\Culture::defaultLanguage($this->modx),
-            $topics
-        ))->resolve($topic !== '' ? $topic : null, (string)$address['key'], $culture);
-        if ($found === null || !empty($found['fromDefault'])) {
-            return null;
+    }
+
+    /**
+     * Словарь — PHP-файл, и opcache ещё пару секунд после правки отдаёт прежний текст.
+     * При правках подряд в журнал попало бы устаревшее значение.
+     *
+     * @param string[] $names
+     */
+    private function forgetCompiled(string $culture, array $names): void
+    {
+        if (!function_exists('opcache_invalidate')) {
+            return;
         }
-        $all = (new \MpcServices\Handlers\LexiconWriter($this->modx, [
-            'culture'              => $culture,
-            'corePath'             => $core,
-            'lexiconPath'          => $path,
-            'lexiconFilenameField' => (string)$this->modx->getOption('mpc_lexicon_filename_field', null, 'id'),
-            'allowedTags'          => explode(',', (string)$this->modx->getOption('mpc_allowed_tags', null, '')),
-            'allowModxTags'        => (bool)$this->modx->getOption('mpc_allow_modx_tags', null, false),
-        ]))->all((string)$found['topic']);
-        return isset($all[$address['key']]) ? (string)$all[$address['key']] : null;
+        $dir = rtrim($this->corePath(), '/') . '/' . trim($this->lexiconPath(), '/') . '/' . basename($culture) . '/';
+        foreach ($names as $name) {
+            $file = $dir . basename((string)$name) . '.inc.php';
+            if (is_file($file)) {
+                @opcache_invalidate($file, true);
+            }
+        }
     }
 
     /**
@@ -115,6 +149,13 @@ class CurrentValue
      */
     private function asText($value, string $level, int $pageId)
     {
+        if ($this->modx->getOption('mpc_use_lexicons', null, false)) {
+            $target = (new TargetResolver($this->modx, $this->mpcve))->at($level, $pageId);
+            $culture = (string)\MpcServices\Handlers\Support\Culture::resolve($this->modx);
+            if ($target !== null) {
+                $this->forgetCompiled($culture, [$this->dictionary($culture)->identifier($target->resourceId)]);
+            }
+        }
         $map = $this->mpcve->readLexicons($level, $pageId);
         return $map ? $this->replaceKeys($value, $map) : $value;
     }
