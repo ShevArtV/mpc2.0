@@ -2,7 +2,6 @@
 
 namespace MpcVEServices\Handlers;
 
-use MpcVEServices\Mpcve;
 
 /**
  * Экшен config/get: отдаёт фронту декодированный mpc_config ресурса для панели
@@ -22,37 +21,28 @@ class ConfigGetHandler extends BaseHandler
 
     public function handle(array $request): array
     {
-        $resourceId = (int)($request['resourceId'] ?? 0);
-        if ($resourceId <= 0 && $this->modx->resource) {
-            $resourceId = (int)$this->modx->resource->get('id');
+        $resourceId = $this->pageId($request);
+        $targets = new Support\TargetResolver($this->modx, $this->mpcve);
+        if (!$targets->canRead($targets->at('resource', $resourceId))) {
+            return $this->deny();
         }
-        if ($resourceId <= 0) {
-            return ['success' => false, 'message' => 'resourceId required', 'data' => []];
-        }
-
-        $resource = $this->mpcve->readConfig('resource', $resourceId);
-        $global   = $this->mpcve->readConfig('global', $resourceId);
         // type — секции ресурса-ТИПА (сайдбар покажет наследуемые секции под замком).
         // На самой странице-типе родительского типа нет → type пустой, isType=true.
-        $isType   = $this->mpcve->isTypeResource($resourceId);
-        $type     = $isType ? ['data' => ['config' => []]] : $this->mpcve->readConfig('type', $resourceId);
+        $isType = $this->mpcve->isTypeResource($resourceId);
+        $config = ['resource' => [], 'type' => [], 'global' => []];
+        $lexicons = $config;
+        foreach (array_keys($config) as $level) {
+            // Общие секции закрытого для менеджера ресурса не отдаём.
+            if (($level === 'type' && $isType) || !$targets->canRead($targets->at($level, $resourceId))) {
+                continue;
+            }
+            $config[$level] = $this->mpcve->readConfig($level, $resourceId)['data']['config'] ?? [];
+            $lexicons[$level] = $this->mpcve->readLexicons($level, $resourceId);
+        }
 
-        return [
-            'success' => true,
-            'message' => '',
-            'data'    => [
-                'resourceId' => $resourceId,
-                'isType'     => $isType,
-                'resource'   => $resource['data']['config'] ?? [],
-                'type'       => $type['data']['config'] ?? [],
-                'global'     => $global['data']['config'] ?? [],
-                // Карты лексикона по уровням — панель показывает значения, не ключи.
-                'lexicons'   => [
-                    'resource' => $this->mpcve->readLexicons('resource', $resourceId),
-                    'type'     => $isType ? [] : $this->mpcve->readLexicons('type', $resourceId),
-                    'global'   => $this->mpcve->readLexicons('global', $resourceId),
-                ],
-            ],
-        ];
+        return $this->ok('', ['resourceId' => $resourceId, 'isType' => $isType] + $config + [
+            // Карты лексикона по уровням — панель показывает значения, не ключи.
+            'lexicons' => $lexicons,
+        ]);
     }
 }

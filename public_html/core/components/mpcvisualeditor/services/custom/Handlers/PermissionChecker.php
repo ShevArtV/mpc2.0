@@ -61,13 +61,20 @@ class PermissionChecker
         return (bool)$this->modx->hasPermission('mpcve_edit_global');
     }
 
+    /** Сброс кэша всего сайта: общее право редактора или штатное право админки empty_cache. */
+    public function canClearCache(): bool
+    {
+        return $this->canEditGlobal()
+            || (new Support\ResourceAccess($this->modx))->hasPermission('empty_cache', 'mgr');
+    }
+
     /**
-     * Право на запись КОНКРЕТНОГО ресурса (anti-IDOR): глобального mpcve_edit
-     * мало — проверяем resource-level политику save. sudo — bypass.
+     * Право на запись КОНКРЕТНОГО ресурса: глобального mpcve_edit мало. Правила — в
+     * ResourceAccess, от контекста запроса ответ не зависит.
      */
     public function canEditResource(int $rid): bool
     {
-        return $this->canPolicy($rid, 'save');
+        return (new Support\ResourceAccess($this->modx))->canEdit($rid);
     }
 
     /**
@@ -76,27 +83,6 @@ class PermissionChecker
      */
     public function canViewResource(int $rid): bool
     {
-        return $this->canPolicy($rid, 'view');
-    }
-
-    private function canPolicy(int $rid, string $policy): bool
-    {
-        $user = $this->modx->user;
-        if (!$user || !$user->isAuthenticated('mgr')) {
-            return false;
-        }
-        if ($user->get('sudo')) {
-            return true;
-        }
-        if ($rid <= 0) {
-            return false;
-        }
-        $resource = $this->modx->getObject('modResource', $rid);
-        if (!$resource) {
-            return false;
-        }
-        // view фоллбэчит на load: на ряде политик именно load несёт «видимость».
-        return (bool)$resource->checkPolicy($policy)
-            || ($policy === 'view' && (bool)$resource->checkPolicy('load'));
+        return (new Support\ResourceAccess($this->modx))->canView($rid);
     }
 }

@@ -13,7 +13,7 @@ namespace MpcVEServices\Handlers;
  *
  * @author Arthur Shevchenko (https://t.me/ShevArtV)
  */
-class InfoSaveHandler extends BaseHandler
+class InfoSaveHandler extends WritingHandler
 {
     public function handle(array $request): array
     {
@@ -26,6 +26,9 @@ class InfoSaveHandler extends BaseHandler
         if ($key === '') {
             return $this->err('key required');
         }
+        if (!(new Support\EditableSettings($this->modx))->isAllowed($key)) {
+            return $this->deny('mpcve_err_setting');
+        }
         $value = (string)($request['value'] ?? '');
 
         // ctx: ключа нет → системная/ClientConfig; есть → контекстная (пустой →
@@ -35,6 +38,11 @@ class InfoSaveHandler extends BaseHandler
             $ctx = (string)$request['ctx'];
             if ($ctx === '') {
                 $ctx = (string)($this->modx->context ? $this->modx->context->get('key') : 'web');
+            }
+            // Настройка меняется в другом контексте — и право нужно там же.
+            if ($ctx === 'mgr' || !(new Support\ResourceAccess($this->modx))
+                ->hasPermission(Support\ResourceAccess::GLOBAL_PERMISSION, $ctx)) {
+                return $this->deny();
             }
         }
 
@@ -52,10 +60,8 @@ class InfoSaveHandler extends BaseHandler
         }
 
         // Аудит (revertable=0 — откат глобальных настроек из истории не поддержан).
-        (new ChangeLog($this->modx))->add([
+        $this->journal($request, [
             'resource_id' => (int)($this->modx->resource ? $this->modx->resource->get('id') : 0),
-            'user_id'     => (int)($this->modx->user ? $this->modx->user->get('id') : 0),
-            'username'    => (string)($this->modx->user ? $this->modx->user->get('username') : ''),
             'action'      => 'info',
             'section'     => '',
             'field'       => $key . ($ctx !== null ? ('@' . $ctx) : ''),

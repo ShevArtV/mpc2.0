@@ -31,4 +31,18 @@ abstract class BaseHandler
     {
         return ['success' => false, 'message' => $message, 'data' => []];
     }
+
+    /** Отказ с текстом из лексикона пакета. */
+    protected function deny(string $key = 'mpcve_err_permission'): array
+    {
+        return $this->err((string)$this->modx->lexicon($key));
+    }
+
+    /** Страница, с которой пришёл запрос. */
+    protected function pageId(array $request): int
+    {
+        $id = $request['resourceId'] ?? 0;
+        $id = is_scalar($id) ? (int)$id : 0;
+        return $id <= 0 && $this->modx->resource ? (int)$this->modx->resource->get('id') : $id;
+    }
 }

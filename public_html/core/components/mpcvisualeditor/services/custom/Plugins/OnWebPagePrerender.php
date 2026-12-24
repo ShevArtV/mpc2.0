@@ -51,7 +51,7 @@ class OnWebPagePrerender extends PluginHandler
         }
 
         $assetsUrl = $mpcve->getConfig('assetsUrl');
-        $clientCfg = json_encode($mpcve->getClientConfig(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $clientCfg = json_encode($mpcve->getClientConfig(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG);
         // assetsUrl уходит в HTML-атрибуты href/src — экранируем (S13).
         $assetsAttr = htmlspecialchars((string)$assetsUrl, ENT_QUOTES);
         // Метка версии = filemtime: после выкладки браузер не подставит старый файл из кэша.

@@ -2,7 +2,8 @@
 
 namespace MpcVEServices\Handlers;
 
-use MpcVEServices\Mpcve;
+use MpcVEServices\Handlers\Support\EditScope;
+use MpcVEServices\Handlers\Support\TargetResolver;
 
 /**
  * Экшен section/op: структурные операции над СЕКЦИЯМИ (порядок / видимость /
@@ -18,23 +19,30 @@ use MpcVEServices\Mpcve;
  *                 при выключении — убирается из staticBlocksPage (контент остаётся
  *                 в ресурсе). Уровень global = staticBlocksPage.
  */
-class SectionOpHandler extends BaseHandler
+class SectionOpHandler extends WritingHandler
 {
 
 
     public function handle(array $request): array
     {
+        return $this->exclusively(function () use ($request) {
+            return $this->apply($request);
+        });
+    }
+
+    private function apply(array $request): array
+    {
         $op = (string)($request['op'] ?? '');
-        $resourceId = (int)($request['resourceId'] ?? 0);
-        if ($resourceId <= 0 && $this->modx->resource) {
-            $resourceId = (int)$this->modx->resource->get('id');
+        $section = (string)($request['section'] ?? '');
+        $resourceId = $this->pageId($request);
+        if (!$this->isAllowed($op, $resourceId)) {
+            return $this->deny();
         }
-        if ($resourceId <= 0) {
-            return $this->err('resourceId required');
-        }
-        // anti-IDOR: право save на конкретный ресурс.
-        if (!(new PermissionChecker($this->modx))->canEditResource($resourceId)) {
-            return $this->err($this->modx->lexicon('mpcve_err_permission'));
+        $overwrite = $op === 'from_type' && ($request['mode'] ?? '') === 'overwrite';
+        $scope = EditScope::section($overwrite ? 'from_type:overwrite' : $op, $section);
+        $conflict = $this->conflict($request, $scope, $resourceId);
+        if ($conflict !== null) {
+            return $conflict;
         }
 
         $read = $this->mpcve->readConfig('resource', $resourceId);
@@ -55,7 +63,6 @@ class SectionOpHandler extends BaseHandler
                 break;
             case 'copy_one':
                 // Выборочное копирование одной наследуемой секции (клик по замку).
-                $section = (string)($request['section'] ?? '');
                 $res = $section === ''
                     ? $this->err('section required')
                     : $this->mpcve->copySectionFromType($resourceId, $section);
@@ -64,7 +71,7 @@ class SectionOpHandler extends BaseHandler
                 // Массово: mode=merge (дополнить) | overwrite (заменить).
                 $res = $this->mpcve->copySectionsFromType(
                     $resourceId,
-                    ((string)($request['mode'] ?? 'merge')) === 'overwrite' ? 'overwrite' : 'merge'
+                    $overwrite ? 'overwrite' : 'merge'
                 );
                 break;
             case 'clear':
@@ -80,18 +87,33 @@ class SectionOpHandler extends BaseHandler
 
         if (!empty($res['success'])) {
             // Аудит секционной операции (откат не поддержан → revertable=0).
-            (new ChangeLog($this->modx))->add([
+            $this->journal($request, [
                 'resource_id' => $resourceId,
-                'user_id'     => (int)($this->modx->user ? $this->modx->user->get('id') : 0),
-                'username'    => (string)($this->modx->user ? $this->modx->user->get('username') : ''),
                 'action'      => 'section',
-                'section'     => (string)($request['section'] ?? ''),
-                'field'       => $op,
+                'section'     => $section,
+                'field'       => $overwrite ? 'from_type:overwrite' : $op,
                 'new_value'   => 'секции: ' . $op . (isset($request['value']) ? ('=' . $request['value']) : ''),
                 'revertable'  => 0,
-            ]);
+            ], ['target' => $resourceId]);
         }
         return $res;
+    }
+
+    /** Право на саму страницу и на общий ресурс, который операция читает или меняет. */
+    private function isAllowed(string $op, int $pageId): bool
+    {
+        $targets = new TargetResolver($this->modx, $this->mpcve);
+        if (!$targets->canWrite($pageId, $targets->at(TargetResolver::RESOURCE, $pageId))) {
+            return false;
+        }
+        if ($op === 'static') {
+            return $targets->canWrite($pageId, $targets->at(TargetResolver::GLOBAL_LEVEL, $pageId));
+        }
+        if ($op === 'copy_one' || $op === 'from_type') {
+            $type = $targets->at(TargetResolver::TYPE, $pageId);
+            return $type === null || $targets->canRead($type);
+        }
+        return true;
     }
 
     /** Индекс секции по имени (section_name или MIGX_formname). -1 — нет. */

@@ -2,7 +2,6 @@
 
 namespace MpcVEServices\Handlers;
 
-use MpcVEServices\Mpcve;
 
 /**
  * Экшен cache/clear: полная очистка кэша MODX (как кнопка «Очистить кэш» в
@@ -14,6 +13,9 @@ class CacheClearHandler extends BaseHandler
 
     public function handle(array $request): array
     {
+        if (!(new PermissionChecker($this->modx))->canClearCache()) {
+            return $this->deny();
+        }
         $cm = method_exists($this->modx, 'getCacheManager')
             ? $this->modx->getCacheManager()
             : ($this->modx->cacheManager ?? null);

@@ -86,6 +86,10 @@ class Mpcve
             // Право на правку ГЛОБАЛЬНЫХ данных (настройки data-mpc-info, контакты):
             // фронт помечает их редактируемыми только при наличии mpcve_edit_global.
             'editGlobal'   => (new Handlers\PermissionChecker($this->modx))->canEditGlobal(),
+            // Кнопка «Очистить кэш» видна только тем, кому сброс разрешён.
+            'canClearCache' => (new Handlers\PermissionChecker($this->modx))->canClearCache(),
+            // Номер последней правки на момент открытия: по нему сервер узнаёт о чужих.
+            'rev'          => (new Handlers\ChangeLog($this->modx))->lastId(),
             // CSRF-nonce: коннектор сверяет его с сессией на каждом write-действии.
             'nonce'        => $this->nonce(),
             // Для кнопки «Открыть в админке» (тулбар).

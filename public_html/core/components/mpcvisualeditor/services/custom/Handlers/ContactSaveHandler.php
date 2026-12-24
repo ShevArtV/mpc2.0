@@ -14,14 +14,16 @@ namespace MpcVEServices\Handlers;
  *
  * @author Arthur Shevchenko (https://t.me/ShevArtV)
  */
-class ContactSaveHandler extends BaseHandler
+class ContactSaveHandler extends WritingHandler
 {
     private const FIELDS = ['value', 'caption', 'attributes', 'icon'];
 
     public function handle(array $request): array
     {
-        if (!(new PermissionChecker($this->modx))->canEditGlobal()) {
-            return $this->err($this->modx->lexicon('mpcve_err_permission'));
+        // Контакты хранит отдельная страница — право нужно и на неё.
+        $page = (int)$this->modx->getOption('mpc_contacts_page_id', null, 1);
+        if (!(new Support\ResourceAccess($this->modx))->canEditShared($page)) {
+            return $this->deny();
         }
 
         $key       = trim((string)($request['key'] ?? ''));
@@ -63,10 +65,8 @@ class ContactSaveHandler extends BaseHandler
             return $this->err('ошибка сохранения контакта');
         }
 
-        (new ChangeLog($this->modx))->add([
+        $this->journal($request, [
             'resource_id' => (int)($this->modx->resource ? $this->modx->resource->get('id') : 0),
-            'user_id'     => (int)($this->modx->user ? $this->modx->user->get('id') : 0),
-            'username'    => (string)($this->modx->user ? $this->modx->user->get('username') : ''),
             'action'      => 'contact',
             'section'     => $type . '|' . $placement,
             'field'       => $key . '.' . $field,

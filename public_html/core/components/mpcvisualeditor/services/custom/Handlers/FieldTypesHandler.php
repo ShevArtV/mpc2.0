@@ -2,7 +2,6 @@
 
 namespace MpcVEServices\Handlers;
 
-use MpcVEServices\Mpcve;
 
 /**
  * Экшен fields/types: карта { fieldName => editorType } из ЖИВОГО конфига
@@ -58,26 +57,9 @@ class FieldTypesHandler extends BaseHandler
         // Карта типов TV (имя TV → тип редактора по modTemplateVar.type). TV — НЕ
         // config-поле mpc_base, поэтому для них своя карта: иначе тип брался по
         // совпадению имени с config-полем (TV subtitle ловил тип одноимённого поля).
-        // S14: НЕ грузим все TV сайта (разведка + OOM). На странице видны только
-        // TV её шаблона — ограничиваем выборку шаблоном ресурса; backstop-лимит
-        // на случай отсутствия ресурса.
+        // Отдаём только TV, которые можно править на этой странице.
         $tvs = [];
-        $rid = (int)($request['resourceId'] ?? 0);
-        $templateId = 0;
-        if ($rid > 0 && ($res = $this->modx->getObject('modResource', $rid))) {
-            $templateId = (int)$res->get('template');
-        }
-        $q = $this->modx->newQuery('modTemplateVar');
-        if ($templateId > 0) {
-            $q->innerJoin('modTemplateVarTemplate', 'TemplateVarTemplate', 'TemplateVarTemplate.tmplvarid = modTemplateVar.id');
-            $q->where(['TemplateVarTemplate.templateid' => $templateId]);
-        }
-        $q->limit(500);
-        foreach ($this->modx->getCollection('modTemplateVar', $q) as $tv) {
-            $name = (string)$tv->get('name');
-            if ($name === '') {
-                continue;
-            }
+        foreach ($this->pageTvs($this->pageId($request)) as $name => $tv) {
             $type = (string)$tv->get('type');
             $configs = '';
             if ($type === 'migx') {
@@ -93,6 +75,28 @@ class FieldTypesHandler extends BaseHandler
         return ['success' => true, 'message' => '', 'data' => [
             'fields' => $map, 'labels' => $labels, 'settings' => $settings, 'tvs' => $tvs,
         ]];
+    }
+
+    /** @return array<string, \modTemplateVar> */
+    private function pageTvs(int $pageId): array
+    {
+        if (!(new PermissionChecker($this->modx))->canViewResource($pageId)) {
+            return [];
+        }
+        $page = $this->modx->getObject('modResource', $pageId);
+        $q = $this->modx->newQuery('modTemplateVar');
+        $q->innerJoin('modTemplateVarTemplate', 'TemplateVarTemplate', 'TemplateVarTemplate.tmplvarid = modTemplateVar.id');
+        $q->where(['TemplateVarTemplate.templateid' => $page ? (int)$page->get('template') : 0]);
+        $q->limit(500);
+        $editable = new Support\EditableTv($this->modx);
+        $tvs = [];
+        foreach ($this->modx->getCollection('modTemplateVar', $q) as $tv) {
+            $name = (string)$tv->get('name');
+            if ($editable->isDeclared($name)) {
+                $tvs[$name] = $tv;
+            }
+        }
+        return $tvs;
     }
 
     /**

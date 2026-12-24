@@ -2,37 +2,44 @@
 
 namespace MpcVEServices\Handlers;
 
-use MpcVEServices\Mpcve;
+use MpcVEServices\Handlers\Support\AddressGuard;
+use MpcVEServices\Handlers\Support\CurrentValue;
+use MpcVEServices\Handlers\Support\EditableTv;
+use MpcVEServices\Handlers\Support\EditScope;
+use MpcVEServices\Handlers\Support\ResourceAccess;
+use MpcVEServices\Handlers\Support\TargetResolver;
 
 /**
- * Экшены log/list и log/revert: просмотр журнала изменений ресурса и откат
- * правки поля (запись старого значения обратно через field/save). Откат — только
- * для записей action=field с сохранённым старым значением (revertable=1).
- * Структурные операции (row/section) — только аудит, без отката.
+ * Экшены log/list и log/revert: просмотр журнала изменений ресурса и откат правки поля
+ * или строк. Откатывается запись с сохранённым прежним значением (revertable=1);
+ * операции с секциями — только аудит.
  */
-class LogHandler extends BaseHandler
+class LogHandler extends WritingHandler
 {
-
-
     public function list(array $request): array
     {
-        $rid = (int)($request['resourceId'] ?? 0);
-        if ($rid <= 0 && $this->modx->resource) {
-            $rid = (int)$this->modx->resource->get('id');
-        }
+        $rid = $this->pageId($request);
         if ($rid <= 0) {
             return $this->err('resourceId required');
         }
-        // anti-IDOR: не отдаём журнал (old/new значения) чужого ресурса.
-        if (!(new PermissionChecker($this->modx))->canViewResource($rid)) {
-            return $this->err($this->modx->lexicon('mpcve_err_permission'));
+        if (!(new ResourceAccess($this->modx))->canView($rid)) {
+            return $this->deny();
         }
-        $rows = (new ChangeLog($this->modx))->listFor($rid, (int)($request['limit'] ?? 100));
-        $entries = array_map(function ($r) {
+        $limit = is_scalar($request['limit'] ?? null) ? (int)$request['limit'] : 100;
+        $entries = [];
+        $readable = [];
+        foreach ((new ChangeLog($this->modx))->listFor($rid, $limit) as $r) {
             // source (editor|admin) и level (resource|type|global) лежат в address.
             $addr = json_decode((string)($r['address'] ?? ''), true);
             $addr = is_array($addr) ? $addr : [];
-            return [
+            $level = TargetResolver::normalizeLevel($addr['level'] ?? null) ?? TargetResolver::GLOBAL_LEVEL;
+            if (!isset($readable[$level])) {
+                $readable[$level] = $level === TargetResolver::RESOURCE || $this->canRead($level, $rid);
+            }
+            if (!$readable[$level]) {
+                continue;
+            }
+            $entries[] = [
                 'id'         => (int)$r['id'],
                 'user'       => (string)$r['username'],
                 'action'     => (string)$r['action'],
@@ -46,80 +53,100 @@ class LogHandler extends BaseHandler
                 'reverted'   => ((int)$r['reverted'] === 1),
                 'ts'         => (int)$r['created_on'],
             ];
-        }, $rows);
-        return ['success' => true, 'message' => '', 'data' => ['entries' => $entries]];
+        }
+        return $this->ok('', ['entries' => $entries]);
     }
 
     public function revert(array $request): array
     {
-        $id = (int)($request['id'] ?? 0);
-        if ($id <= 0) {
-            return $this->err('id required');
-        }
+        return $this->exclusively(function () use ($request) {
+            return $this->applyRevert($request);
+        });
+    }
+
+    private function applyRevert(array $request): array
+    {
+        $id = is_scalar($request['id'] ?? null) ? (int)$request['id'] : 0;
         $log = new ChangeLog($this->modx);
-        $entry = $log->get($id);
+        $entry = $id > 0 ? $log->get($id) : null;
         if (!$entry) {
             return $this->err('запись не найдена');
         }
-        if ((int)$entry['revertable'] !== 1 || (int)$entry['reverted'] === 1) {
+        if ((int)$entry['revertable'] !== 1 || (int)$entry['reverted'] === 1
+            || !in_array($entry['action'], ['field', 'row'], true)) {
             return $this->err('эта запись не откатывается');
         }
-        if (!in_array($entry['action'], ['field', 'row'], true)) {
-            return $this->err('откат поддержан только для полей и строк');
-        }
-        $address = json_decode((string)$entry['address'], true);
-        if (!is_array($address)) {
-            return $this->err('некорректный адрес записи');
-        }
-        // anti-IDOR: откат пишет в ресурс из лог-записи — нужно право save на него.
-        if (!(new PermissionChecker($this->modx))->canEditResource((int)($address['resourceId'] ?? 0))) {
-            return $this->err($this->modx->lexicon('mpcve_err_permission'));
-        }
 
-        // Откат строки списка: восстанавливаем ВСЁ поле к снимку ДО операции
-        // (add/delete/move). Запись-отката revertable=0 — повторно править можно
-        // обычными row-операциями.
-        if ($entry['action'] === 'row') {
-            $rowsValue = json_decode((string)$entry['old_value'], true);
-            $res = $this->mpcve->restoreRows($address, $rowsValue);
-            if (empty($res['success'])) {
-                return $res;
-            }
-            $log->markReverted($id);
-            $log->add([
-                'resource_id' => (int)($address['resourceId'] ?? 0),
-                'user_id'     => (int)($this->modx->user ? $this->modx->user->get('id') : 0),
-                'username'    => (string)($this->modx->user ? $this->modx->user->get('username') : ''),
-                'action'      => 'row',
-                'section'     => (string)($address['section'] ?? ''),
-                'field'       => (string)($address['parentField'] ?? ''),
-                'address'     => (string)$entry['address'],
-                'new_value'   => 'откат: поле восстановлено',
-                'revertable'  => 0,
-            ]);
-            return ['success' => true, 'message' => 'Откат выполнен', 'data' => []];
+        $isRow = $entry['action'] === 'row';
+        $guard = new AddressGuard($this->modx, $this->mpcve);
+        $pageId = (int)$entry['resource_id'];
+        $checked = $isRow
+            ? $guard->row((string)$entry['address'], $pageId)
+            : $guard->field((string)$entry['address'], $pageId, $entry['old_value']);
+        if ($checked === null) {
+            return $this->deny($guard->error);
         }
+        // Всё, что поменяли в том же месте после этой записи, откат затёр бы молча.
+        // Метка вкладки здесь не нужна: свои поздние правки тоже считаются.
+        $scope = $isRow ? EditScope::row($checked->address)
+            : EditScope::field($checked->address + ['culture_scope' => $this->culture()]);
+        $conflict = $this->conflict(
+            ['rev' => $id, 'force' => $request['force'] ?? ''],
+            $scope,
+            $checked->target->resourceId
+        );
+        if ($conflict !== null) {
+            return $conflict;
+        }
+        return $isRow ? $this->revertRows($request, $log, $entry, $checked)
+            : $this->revertField($request, $log, $entry, $checked);
+    }
 
-        $old = $entry['old_value'];
-        $res = $this->mpcve->writeField($address, $old);
+    /** Поле-список возвращается к снимку до операции целиком. */
+    private function revertRows(array $request, ChangeLog $log, array $entry, Support\CheckedAddress $checked): array
+    {
+        $address = $checked->forJournal();
+        $res = $this->mpcve->restoreRows($address, json_decode((string)$entry['old_value'], true));
         if (empty($res['success'])) {
             return $res;
         }
-        $log->markReverted($id);
-        // Сам откат — новая запись (было=new, стало=old; снова откатываемая).
-        $log->add([
-            'resource_id' => (int)($address['resourceId'] ?? 0),
-            'user_id'     => (int)($this->modx->user ? $this->modx->user->get('id') : 0),
-            'username'    => (string)($this->modx->user ? $this->modx->user->get('username') : ''),
-            'action'      => 'field',
-            'section'     => (string)($address['section'] ?? ''),
-            'field'       => (string)($address['fieldName'] ?? ''),
-            'address'     => (string)$entry['address'],
-            'old_value'   => $entry['new_value'],
-            'new_value'   => $old,
-            'revertable'  => 1,
-        ]);
-        return ['success' => true, 'message' => 'Откат выполнен', 'data' => []];
+        $log->markReverted((int)$entry['id']);
+        $this->journal($request, [
+            'resource_id' => $checked->address['resourceId'],
+            'action'      => 'row',
+            'section'     => $address['section'],
+            'field'       => $address['parentField'],
+            'new_value'   => 'откат: поле восстановлено',
+            'revertable'  => 0,
+        ], $address);
+        return $this->ok('Откат выполнен');
     }
 
+    private function revertField(array $request, ChangeLog $log, array $entry, Support\CheckedAddress $checked): array
+    {
+        $current = (new CurrentValue($this->modx, $this->mpcve))->read($checked);
+        $res = $this->mpcve->writeField($checked->address, $entry['old_value']);
+        if (empty($res['success'])) {
+            return $res;
+        }
+        $log->markReverted((int)$entry['id']);
+        // Сам откат — новая запись, её тоже можно откатить.
+        $isBinding = $checked->address['type'] === 'tv' && EditableTv::isBinding($current);
+        $this->journal($request, [
+            'resource_id' => $checked->address['resourceId'],
+            'action'      => 'field',
+            'section'     => (string)($checked->address['section'] ?? ''),
+            'field'       => $checked->address['fieldName'],
+            'old_value'   => $current,
+            'new_value'   => $entry['old_value'],
+            'revertable'  => $current !== null && !$isBinding ? 1 : 0,
+        ], $checked->forJournal());
+        return $this->ok('Откат выполнен');
+    }
+
+    private function canRead(string $level, int $pageId): bool
+    {
+        $targets = new TargetResolver($this->modx, $this->mpcve);
+        return $targets->canRead($targets->at($level, $pageId));
+    }
 }

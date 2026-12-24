@@ -2,59 +2,55 @@
 
 namespace MpcVEServices\Handlers;
 
-use MpcVEServices\Mpcve;
+use MpcVEServices\Handlers\Support\AddressGuard;
+use MpcVEServices\Handlers\Support\CurrentValue;
+use MpcVEServices\Handlers\Support\EditableTv;
+use MpcVEServices\Handlers\Support\EditScope;
 
 /**
- * Экшен field/save: сохранение значения одного поля по адресу.
- * Принимает address (JSON или массив) + value, делегирует в Mpcve::writeField
- * (→ MpcServices\Handlers\FieldWriter). Реализованы типы rfield/tv (M4);
- * type=field (mpc_config) вернёт «not implemented» до M2.
+ * Экшен field/save: сохранение значения одного поля по адресу (rfield, tv, field, lexicon).
+ * Запись делает mpc (Mpcve::writeField → FieldWriter); здесь — право на ресурс, в который
+ * она уйдёт, чужие правки и журнал.
  */
-class FieldSaveHandler extends BaseHandler
+class FieldSaveHandler extends WritingHandler
 {
-
-
     public function handle(array $request): array
     {
-        $address = $request['address'] ?? null;
-        if (is_string($address)) {
-            $address = json_decode($address, true);
-        }
-        if (!is_array($address) || empty($address['type']) || empty($address['fieldName'])) {
-            return ['success' => false, 'message' => $this->modx->lexicon('mpcve_err_address'), 'data' => []];
-        }
+        return $this->exclusively(function () use ($request) {
+            return $this->save($request);
+        });
+    }
 
-        // resourceId: из адреса либо из текущего ресурса коннектора
-        if (empty($address['resourceId'])) {
-            $address['resourceId'] = (int)($request['resourceId'] ?? 0);
-        }
-
-        // anti-IDOR: глобального mpcve_edit мало — проверяем право save на сам ресурс.
-        if (!(new PermissionChecker($this->modx))->canEditResource((int)$address['resourceId'])) {
-            return ['success' => false, 'message' => $this->modx->lexicon('mpcve_err_permission'), 'data' => []];
-        }
-
+    private function save(array $request): array
+    {
         $value = $request['value'] ?? '';
-        // Старое значение редактор присылает сам (`old`) — есть → запись откатываемая.
-        $old = array_key_exists('old', $request) ? $request['old'] : null;
-
-        $res = $this->mpcve->writeField($address, $value);
-
-        if (!empty($res['success'])) {
-            (new ChangeLog($this->modx))->add([
-                'resource_id' => (int)($address['resourceId'] ?? 0),
-                'user_id'     => (int)($this->modx->user ? $this->modx->user->get('id') : 0),
-                'username'    => (string)($this->modx->user ? $this->modx->user->get('username') : ''),
-                'action'      => 'field',
-                'section'     => (string)($address['section'] ?? ''),
-                'field'       => (string)($address['fieldName'] ?? ''),
-                'address'     => json_encode($address, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                'old_value'   => $old === null ? null : (is_scalar($old) ? (string)$old : json_encode($old)),
-                'new_value'   => is_scalar($value) ? (string)$value : json_encode($value),
-                'revertable'  => ($old !== null) ? 1 : 0,
-            ]);
+        $guard = new AddressGuard($this->modx, $this->mpcve);
+        $checked = $guard->field($request['address'] ?? null, $this->pageId($request), $value);
+        if ($checked === null) {
+            return $this->deny($guard->error);
+        }
+        $address = $checked->address;
+        $scope = EditScope::field($address + ['culture_scope' => $this->culture()]);
+        $conflict = $this->conflict($request, $scope, $checked->target->resourceId);
+        if ($conflict !== null) {
+            return $conflict;
         }
 
+        $old = (new CurrentValue($this->modx, $this->mpcve))->read($checked);
+        $res = $this->mpcve->writeField($address, $value);
+        if (empty($res['success'])) {
+            return $res;
+        }
+        $this->journal($request, [
+            'resource_id' => $address['resourceId'],
+            'action'      => 'field',
+            'section'     => (string)($address['section'] ?? ''),
+            'field'       => $address['fieldName'],
+            'old_value'   => $old,
+            'new_value'   => is_scalar($value) ? (string)$value : json_encode($value, JSON_UNESCAPED_UNICODE),
+            // Привязку TV (@SELECT …) с витрины не вернуть: редактор такие значения не пишет.
+            'revertable'  => $old !== null && !($address['type'] === 'tv' && EditableTv::isBinding($old)) ? 1 : 0,
+        ], $checked->forJournal());
         return $res;
     }
 }

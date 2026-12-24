@@ -30,6 +30,9 @@ class LockHandler
         if ($rid <= 0) {
             return $this->err('resourceId required');
         }
+        if (!(new PermissionChecker($this->modx))->canEditResource($rid)) {
+            return $this->err((string)$this->modx->lexicon('mpcve_err_permission'));
+        }
         $me = (int)$this->modx->user->get('id');
         $myName = (string)$this->modx->user->get('username');
         $ttl = $this->ttl();

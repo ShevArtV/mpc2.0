@@ -13,6 +13,11 @@ namespace MpcVEServices\Handlers;
  */
 class ChangeLog
 {
+    /** Сколько дней хранить записи, если настройки нет. */
+    private const DEFAULT_DAYS = 365;
+    /** Сколько свежих записей просматривать в поиске чужих правок. */
+    private const SINCE_LIMIT = 1000;
+
     private \modX $modx;
     private string $table;
 
@@ -42,9 +47,50 @@ class ChangeLog
                 (int)($e['revertable'] ?? 0),
                 time(),
             ]);
+            if (random_int(1, 50) === 1) {
+                $this->prune();
+            }
         } catch (\Throwable $ex) {
             // лог не должен ломать запись — глотаем (таблицы может не быть до миграции).
             (new \MpcVEServices\Logger($this->modx))->warning('changelog: ' . $ex->getMessage(), [], 'changelog');
+        }
+    }
+
+    /** Удалить записи старше срока хранения (mpcve_log_days, 0 — хранить всё) порциями. */
+    public function prune(): void
+    {
+        $days = (int)$this->modx->getOption('mpcve_log_days', null, self::DEFAULT_DAYS);
+        if ($days <= 0) {
+            return;
+        }
+        $stmt = $this->modx->prepare("DELETE FROM {$this->table} WHERE created_on < ? LIMIT 1000");
+        $stmt->execute([time() - $days * 86400]);
+    }
+
+    /** Номер последней записи: точка отсчёта для поиска чужих правок. */
+    public function lastId(): int
+    {
+        try {
+            $stmt = $this->modx->prepare("SELECT MAX(id) FROM {$this->table}");
+            $stmt->execute();
+            return (int)$stmt->fetchColumn();
+        } catch (\Throwable $ex) {
+            return 0;
+        }
+    }
+
+    /** Записи новее $id по порядку, без значений. */
+    public function since(int $id): array
+    {
+        try {
+            $stmt = $this->modx->prepare(
+                "SELECT id, resource_id, username, action, section, field, address FROM {$this->table}"
+                . ' WHERE id > ? ORDER BY id DESC LIMIT ' . self::SINCE_LIMIT
+            );
+            $stmt->execute([$id]);
+            return array_reverse($stmt->fetchAll(\PDO::FETCH_ASSOC) ?: []);
+        } catch (\Throwable $ex) {
+            return [];
         }
     }
 

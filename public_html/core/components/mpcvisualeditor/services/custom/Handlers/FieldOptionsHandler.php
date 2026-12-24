@@ -2,7 +2,6 @@
 
 namespace MpcVEServices\Handlers;
 
-use MpcVEServices\Mpcve;
 
 /**
  * Экшен fields/options: резолвит опции listbox/option/checkbox-поля в
@@ -23,42 +22,43 @@ class FieldOptionsHandler extends BaseHandler
 
     public function handle(array $request): array
     {
-        $rid = (int)($request['resourceId'] ?? 0);
-        $tvName = trim((string)($request['tv'] ?? ''));
-        $raw = (string)($request['raw'] ?? '');
-
-        $tv = null;
-        if ($tvName !== '') {
-            $tv = $this->modx->getObject('modTemplateVar', ['name' => $tvName]);
-            if (!$tv) {
-                return ['success' => false, 'message' => 'TV не найдена: ' . $tvName, 'data' => []];
-            }
-        } elseif ($raw !== '') {
-            // raw приходит из запроса (client-controlled). Биндинги @SELECT/@EVAL/
-            // @FILE/@CHUNK/@RESOURCE/@INHERIT в processBindings = SQLi/PHP-eval/LFI/
-            // чтение БД → запрещаем ЛЮБОЙ @-биндинг в raw (статические списки опций
-            // вида "Label==value||..." никогда не начинаются с @). DB-driven опции —
-            // только через именованную TV (ветка tv, доверенный источник из БД).
-            if (strpos(ltrim($raw), '@') === 0) {
-                return ['success' => false, 'message' => $this->modx->lexicon('mpcve_err_permission'), 'data' => []];
-            }
-            // Секционный listbox: транзитная TV — чтобы переиспользовать
-            // parseInputOptions ровно как нативный рендер (без @-биндингов).
-            $tv = $this->modx->newObject('modTemplateVar');
-            $tv->set('elements', $raw);
-        } else {
-            return ['success' => false, 'message' => 'Не задан источник опций (tv|raw)', 'data' => []];
+        $rid = $this->pageId($request);
+        if (!(new PermissionChecker($this->modx))->canViewResource($rid)) {
+            return $this->deny();
         }
+        $tvName = is_string($request['tv'] ?? null) ? trim($request['tv']) : '';
+        $raw = is_string($request['raw'] ?? null) ? $request['raw'] : '';
 
-        return ['success' => true, 'message' => '', 'data' => ['options' => $this->resolve($tv, $rid)]];
+        if ($tvName !== '') {
+            // Привязки (@SELECT, @CHUNK, …) исполняются только у TV, которую можно править
+            // на этой странице: её опции задал администратор, а не запрос.
+            $tv = (new Support\EditableTv($this->modx))->find($tvName, $rid);
+            if (!$tv) {
+                return $this->deny();
+            }
+            return $this->ok('', [
+                'options' => $this->toOptions($tv, $tv->processBindings((string)$tv->get('elements'), $rid)),
+            ]);
+        }
+        if ($raw === '') {
+            return $this->err('Не задан источник опций (tv|raw)');
+        }
+        // Список из разметки секции («Label==value||…») приходит из запроса: только
+        // разбираем его, привязки не исполняем никогда.
+        if (strpos(ltrim($raw), '@') === 0) {
+            return $this->deny();
+        }
+        return $this->ok('', ['options' => $this->toOptions($this->modx->newObject('modTemplateVar'), $raw)]);
     }
 
     /**
-     * elements (+@bindings) → [{label,value}].
+     * Готовый список опций (строка или выборка) → [{label,value}].
+     *
+     * @param mixed $source
      */
-    private function resolve(\modTemplateVar $tv, int $rid): array
+    private function toOptions(\modTemplateVar $tv, $source): array
     {
-        $parsed = $tv->parseInputOptions($tv->processBindings((string)$tv->get('elements'), $rid));
+        $parsed = $tv->parseInputOptions($source);
         if (!is_array($parsed)) {
             return [];
         }

@@ -29,6 +29,7 @@ class SettingsListHandler extends BaseHandler
         $parser = new \MpcServices\Handlers\Parser();
         $iu = new \MpcServices\Handlers\Grabber\InformationUpdater($this->modx, [], $parser);
 
+        $editable = new Support\EditableSettings($this->modx);
         $seen = [];
         $list = [];
         foreach ($this->tplFiles($dir) as $file) {
@@ -60,20 +61,35 @@ class SettingsListHandler extends BaseHandler
                 if ($meta === null) {
                     continue; // настройки нет в БД — править нечего
                 }
-                $list[] = [
-                    'key'       => $key,
-                    'ctx'       => $meta['ctx'],        // эффективный контекст (по факту), либо null
-                    'target'    => $meta['target'],     // 'context' | 'system' — куда писать
-                    'value'     => $meta['value'],
-                    'xtype'     => $meta['xtype'],
-                    'protected' => $meta['protected'],
-                ];
+                $list[] = $this->row($key, $meta, $editable);
+            }
+        }
+        // Настройки, добавленные владельцем сайта сверх разметки шаблонов.
+        foreach ($editable->extra() as $key) {
+            $meta = isset($seen[$key]) ? null : $iu->settingMeta($key, null);
+            if ($meta !== null) {
+                $seen[$key] = true;
+                $list[] = $this->row($key, $meta, $editable);
             }
         }
         usort($list, static function ($a, $b) {
             return strcmp($a['key'], $b['key']);
         });
         return $this->ok('', ['settings' => $list]);
+    }
+
+    private function row(string $key, array $meta, Support\EditableSettings $editable): array
+    {
+        // Запрещённую настройку показываем закрытой и без значения.
+        $protected = $meta['protected'] || !$editable->isAllowed($key);
+        return [
+            'key'       => $key,
+            'ctx'       => $meta['ctx'],        // эффективный контекст (по факту), либо null
+            'target'    => $meta['target'],     // 'context' | 'system' — куда писать
+            'value'     => $protected ? '' : $meta['value'],
+            'xtype'     => $meta['xtype'],
+            'protected' => $protected,
+        ];
     }
 
     /** Папка исходных шаблонов: pdotools_elements_path + mpc_path_to_src. */

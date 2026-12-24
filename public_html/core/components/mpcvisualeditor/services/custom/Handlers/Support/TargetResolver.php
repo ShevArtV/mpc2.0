@@ -57,7 +57,22 @@ class TargetResolver
             default:
                 $id = $pageId;
         }
-        return $id > 0 && $this->access->contextOf($id) !== null ? new WriteTarget($level, $id) : null;
+        return $id > 0 && $this->access->contextOf($id) !== null
+            ? new WriteTarget($level, $id, $level !== self::RESOURCE || $this->isSharedPage($id))
+            : null;
+    }
+
+    /** Страница статичных блоков или страница-тип. */
+    private function isSharedPage(int $id): bool
+    {
+        if ($id === $this->staticPageId()) {
+            return true;
+        }
+        $stmt = $this->modx->prepare(
+            'SELECT parent FROM ' . $this->modx->getTableName('modResource') . ' WHERE id = ?'
+        );
+        // Не смогли узнать — считаем общей: правило строже.
+        return !$stmt || !$stmt->execute([$id]) || (int)$stmt->fetchColumn() === $this->staticPageId();
     }
 
     /**
@@ -96,7 +111,7 @@ class TargetResolver
         if ($target === null) {
             return false;
         }
-        return $target->isShared()
+        return $target->level !== self::RESOURCE
             ? $this->access->canViewShared($target->resourceId)
             : $this->access->canView($target->resourceId);
     }
@@ -132,7 +147,7 @@ class TargetResolver
         return $resource ? (int)$resource->get('id') : 0;
     }
 
-    private function pageHasSection(int $pageId, string $section): bool
+    public function pageHasSection(int $pageId, string $section): bool
     {
         $read = $this->mpcve->readConfig(self::RESOURCE, $pageId);
         foreach ((array)($read['data']['config'] ?? []) as $item) {
