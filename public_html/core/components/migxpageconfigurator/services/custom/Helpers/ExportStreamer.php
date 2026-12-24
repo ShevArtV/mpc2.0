@@ -6,6 +6,7 @@
 
 namespace MpcServices\Helpers;
 
+use MpcServices\Handlers\Support\PathName;
 use OpenSpout\Writer\Common\Creator\WriterEntityFactory;
 use OpenSpout\Writer\XLSX\Writer;
 
@@ -130,6 +131,6 @@ final class ExportStreamer
     /** Имя для Content-Disposition: без разделителей пути, CR/LF и кавычек. */
     private static function sanitizeFilename(string $name): string
     {
-        return str_replace(['"', "\r", "\n"], '', basename($name));
+        return str_replace(['"', "\r", "\n"], '', PathName::base($name));
     }
 }

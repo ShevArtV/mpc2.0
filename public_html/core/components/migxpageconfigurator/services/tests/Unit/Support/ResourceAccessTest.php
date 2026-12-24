@@ -10,13 +10,14 @@ use PHPUnit\Framework\TestCase;
 class ResourceAccessTest extends TestCase
 {
     /** @param array<string,string[]> $policies контекст => политики на ресурс */
-    private function access(array $policies, array $docContexts, bool $sudo = false, bool $auth = true): ResourceAccess
+    private function access(array $policies, array $docContexts, bool $sudo = false, bool $auth = true, array $closed = []): ResourceAccess
     {
         $modx = new class extends ModxStub {
             public $user;
             public $context;
             public array $policies = [];
             public array $docContexts = [];
+            public array $closed = [];
 
             public function getTableName($class) { return 'site_content'; }
 
@@ -31,6 +32,9 @@ class ResourceAccessTest extends TestCase
 
             public function getContext(string $key)
             {
+                if (in_array($key, $this->closed, true)) {
+                    return null;
+                }
                 return new class($key) {
                     private string $key;
                     public function __construct(string $key) { $this->key = $key; }
@@ -56,6 +60,7 @@ class ResourceAccessTest extends TestCase
         $modx->context     = $modx->getContext('mgr');
         $modx->policies    = $policies;
         $modx->docContexts = $docContexts;
+        $modx->closed      = $closed;
         $modx->user        = new class($sudo, $auth) {
             private bool $sudo;
             private bool $auth;
@@ -83,17 +88,43 @@ class ResourceAccessTest extends TestCase
     /** Право менеджера, как в ядре: группе в контексте страницы хватает политики на ресурс. */
     public function testDocumentPermissionIsCheckedInManager(): void
     {
-        $policies = ['mgr' => ['save'], 'shop' => ['save']];
+        $policies = ['mgr' => ['save'], 'shop' => ['view']];
         $this->assertTrue($this->access($policies, ['mgr'])->canSave(7));
         $this->assertTrue($this->access($policies, ['mgr', 'shop'])->canSave(7));
         $this->assertFalse($this->access($policies, ['shop'])->canSave(7));
         $this->assertFalse($this->access($policies, [])->canSave(7));
     }
 
-    public function testPolicyRequiredInBothContexts(): void
+    /**
+     * Как ядро: сохранение решает админка, в контексте страницы нужен просмотр.
+     *
+     * @dataProvider matrix
+     */
+    public function testSaveMatrix(array $manager, array $page, bool $allowed): void
     {
-        $this->assertFalse($this->access(['mgr' => ['save']], ['mgr', 'shop'])->canSave(7));
-        $this->assertFalse($this->access(['shop' => ['save']], ['mgr', 'shop'])->canSave(7));
+        $access = $this->access(array_filter(['mgr' => $manager, 'shop' => $page]), ['mgr']);
+        $this->assertSame($allowed, $access->canSave(7));
+    }
+
+    public static function matrix(): array
+    {
+        $full = ['save', 'view', 'load'];
+        return [
+            'Resource / просмотр' => [$full, ['view', 'load'], true],
+            'Resource / загрузка' => [$full, ['load'], true],
+            'просмотр / Resource' => [['view', 'load'], $full, false],
+            'Resource / Resource' => [$full, $full, true],
+            'чужой контекст'      => [$full, [], false],
+            'нет прав в админке'  => [[], $full, false],
+        ];
+    }
+
+    /** Контекст, куда менеджера не пускают, ядро не отдаёт вовсе. */
+    public function testClosedContextIsRefused(): void
+    {
+        $access = $this->access(['mgr' => ['save', 'view'], 'shop' => ['save', 'view']], ['mgr'], false, true, ['shop']);
+        $this->assertFalse($access->canSave(7));
+        $this->assertFalse($access->canRead(7));
     }
 
     public function testSudoGuestAndMissingPage(): void

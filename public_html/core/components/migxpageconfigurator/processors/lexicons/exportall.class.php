@@ -43,7 +43,7 @@ class MigxpageconfiguratorLexiconsExportallProcessor extends modProcessor
             $names = array_filter(array_map('trim', explode(',', $requested)));
             $files = [];
             foreach ($names as $name) {
-                $name = basename($name); // security: strip path separators
+                $name = \MpcServices\Handlers\Support\PathName::base($name); // security: strip path separators
                 if (!in_array($name, $systemFiles)) {
                     $f = $lexiconBase . $defaultLang . '/' . $name . '.inc.php';
                     if (file_exists($f)) {
@@ -54,7 +54,7 @@ class MigxpageconfiguratorLexiconsExportallProcessor extends modProcessor
         } else {
             $files = glob($lexiconBase . $defaultLang . '/*.inc.php') ?: [];
             $files = array_filter($files, function ($f) use ($systemFiles) {
-                return !in_array(basename($f, '.inc.php'), $systemFiles);
+                return !in_array(\MpcServices\Handlers\Support\PathName::base($f, '.inc.php'), $systemFiles);
             });
         }
 
@@ -65,7 +65,7 @@ class MigxpageconfiguratorLexiconsExportallProcessor extends modProcessor
         // Один снимок на всю выгрузку: все ресурсы этого ZIP описывают одно и
         // то же состояние словаря, поэтому им нужен ОДИН snapshot_id — тот же
         // паспорт кладём в каждую книгу архива (см. exportallinone).
-        $rids     = array_map(static fn($f) => basename($f, '.inc.php'), $files);
+        $rids     = array_map(static fn($f) => \MpcServices\Handlers\Support\PathName::base($f, '.inc.php'), $files);
         $service  = \MpcServices\Handlers\Lexicon\LexiconBatchService::fromModx($this->modx);
         $snapshot = $service->snapshot(
             $rids,
@@ -92,7 +92,7 @@ class MigxpageconfiguratorLexiconsExportallProcessor extends modProcessor
 
         try {
             foreach ($files as $file) {
-                $name    = basename($file, '.inc.php');
+                $name    = \MpcServices\Handlers\Support\PathName::base($file, '.inc.php');
                 $content = $this->generateExcel(
                     $snapshot['entries'][$name] ?? [],
                     $languages,

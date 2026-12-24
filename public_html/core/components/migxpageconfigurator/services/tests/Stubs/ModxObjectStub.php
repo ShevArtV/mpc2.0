@@ -16,12 +16,12 @@ class ModxObjectStub extends \modResource
         $this->data = $data;
     }
 
-    public function get(string $field): mixed
+    public function get(string $field)
     {
         return $this->data[$field] ?? null;
     }
 
-    public function set(string $field, mixed $value): void
+    public function set(string $field, $value): void
     {
         $this->data[$field] = $value;
     }
@@ -31,12 +31,12 @@ class ModxObjectStub extends \modResource
         return true;
     }
 
-    public function getTVValue(string $tvName): mixed
+    public function getTVValue(string $tvName)
     {
         return $this->data["tv_{$tvName}"] ?? '';
     }
 
-    public function setTVValue(string $tvName, mixed $value): bool
+    public function setTVValue(string $tvName, $value): bool
     {
         $this->data["tv_{$tvName}"] = $value;
         return true;
@@ -59,7 +59,7 @@ class ModxQueryStub
     {
         $this->stmt = new class {
             public function execute(): bool { return false; }
-            public function fetchColumn(): mixed { return null; }
+            public function fetchColumn() { return null; }
         };
     }
 

@@ -77,7 +77,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
         if (empty($_FILES['file']['tmp_name'])) {
             return $this->failure($this->modx->lexicon('mpc_err_no_file'));
         }
-        $originalName = basename((string)($_FILES['file']['name'] ?? ''));
+        $originalName = \MpcServices\Handlers\Support\PathName::base((string)($_FILES['file']['name'] ?? ''));
         $ext = preg_match('/\.zip$/i', $originalName) ? 'zip'
              : (preg_match('/\.xlsx$/i', $originalName) ? 'xlsx' : '');
         if ($ext === '') {
@@ -195,7 +195,7 @@ class MigxpageconfiguratorLexiconsImportProcessor extends modProcessor
 
     private function doApply()
     {
-        $token = basename((string)$this->getProperty('token', '')); // защита от traversal
+        $token = \MpcServices\Handlers\Support\PathName::base((string)$this->getProperty('token', '')); // защита от traversal
         if ($token === '' || !preg_match('/^imp_[a-z0-9]+\.(xlsx|zip)$/i', $token)) {
             return $this->failure($this->modx->lexicon('mpc_err_no_file'));
         }

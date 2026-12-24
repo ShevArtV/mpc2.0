@@ -43,7 +43,7 @@ class ModxStub extends \modX
     /**
      * Возвращает значение из config.php или $defaultValue
      */
-    public function getOption(string $key, $default = null, $defaultValue = null): mixed
+    public function getOption(string $key, $default = null, $defaultValue = null)
     {
         if (array_key_exists($key, $this->config)) {
             return $this->config[$key];

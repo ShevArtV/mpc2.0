@@ -114,8 +114,13 @@ class Parser
      */
     private function serialize(Element $element, ?bool $inner = false): string
     {
-        $method = $inner ? 'innerHTML' : 'html';
-        return (string)$element->$method();
+        if ($inner) {
+            return (string)$element->innerHtml();
+        }
+        // Узел, а не документ с ним: документ libxml 2.9 разбивает переводами
+        // строк, и такого фрагмента в исходном HTML уже нет.
+        $node = $element->getNode();
+        return trim((string)$node->ownerDocument->saveHTML($node));
     }
 
     /**

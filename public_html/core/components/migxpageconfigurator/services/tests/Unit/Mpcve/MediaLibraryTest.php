@@ -19,7 +19,7 @@ class MediaLibraryTest extends TestCase
         return new class($opts) extends \modX {
             public array $opts;
             public function __construct(array $opts) { parent::__construct(); $this->opts = $opts; }
-            public function getOption(string $key, $default = null, $defaultValue = null): mixed
+            public function getOption(string $key, $default = null, $defaultValue = null)
             {
                 return $this->opts[$key] ?? ($defaultValue ?? $default);
             }

@@ -42,7 +42,7 @@ class LexiconStore
     /** Путь к файлу лексикона. Компоненты пути чистятся от traversal. */
     public function path(string $lang, string $rid): string
     {
-        return $this->basePath . basename($lang) . '/' . basename($rid) . '.inc.php';
+        return $this->basePath . basename($lang) . '/' . \MpcServices\Handlers\Support\PathName::base($rid) . '.inc.php';
     }
 
     /**
@@ -91,7 +91,7 @@ class LexiconStore
     {
         $out = [];
         foreach (glob($this->basePath . basename($lang) . '/*.inc.php') ?: [] as $f) {
-            $rid = basename($f, '.inc.php');
+            $rid = \MpcServices\Handlers\Support\PathName::base($f, '.inc.php');
             if (!in_array($rid, self::SYSTEM_RIDS, true)) {
                 $out[] = $rid;
             }

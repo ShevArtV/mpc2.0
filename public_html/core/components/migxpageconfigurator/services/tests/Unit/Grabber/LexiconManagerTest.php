@@ -61,7 +61,7 @@ class LexiconManagerTest extends TestCase
         $mockResource = new class($resource) {
             private \stdClass $r;
             public function __construct(\stdClass $r) { $this->r = $r; }
-            public function get(string $key): mixed { return $this->r->$key ?? null; }
+            public function get(string $key) { return $this->r->$key ?? null; }
         };
 
         $props = array_merge([
@@ -1382,7 +1382,7 @@ class LexiconManagerTest extends TestCase
         file_put_contents($base . 'en/7.inc.php', "<?php\n\$_lang['title'] = 'Title EN';\n");
 
         $resource = new class {
-            public function get(string $k): mixed { return $k === 'id' ? 7 : null; }
+            public function get(string $k) { return $k === 'id' ? 7 : null; }
         };
 
         $lm = new LexiconManager($modx, [
@@ -1435,7 +1435,7 @@ class LexiconManagerTest extends TestCase
         $spy  = new \MpcTests\Stubs\LoggingSpy($modx);
 
         $resource = new class {
-            public function get(string $k): mixed { return $k === 'id' ? 7 : null; }
+            public function get(string $k) { return $k === 'id' ? 7 : null; }
         };
 
         $lm = new LexiconManager($modx, [

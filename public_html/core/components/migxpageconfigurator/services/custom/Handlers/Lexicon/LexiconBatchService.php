@@ -429,7 +429,7 @@ class LexiconBatchService
     {
         $desired = [];
         foreach ($sheetsPlan as $sp) {
-            $target = $only === null ? $sp['target'] : basename((string)($only[$sp['id']] ?? ''));
+            $target = $only === null ? $sp['target'] : \MpcServices\Handlers\Support\PathName::base((string)($only[$sp['id']] ?? ''));
             if ($target === '') {
                 continue;
             }

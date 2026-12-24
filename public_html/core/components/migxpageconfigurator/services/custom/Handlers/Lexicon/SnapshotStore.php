@@ -184,7 +184,7 @@ class SnapshotStore
                     throw new \RuntimeException('Не создан каталог бэкапа: ' . $target);
                 }
                 if (file_put_contents(
-                    $target . basename((string)$rid) . '.json',
+                    $target . \MpcServices\Handlers\Support\PathName::base((string)$rid) . '.json',
                     (string)json_encode($kv, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
                     LOCK_EX
                 ) === false) {

@@ -2,6 +2,9 @@
 
 namespace MpcServices\Handlers;
 
+use MpcServices\Handlers\Lexicon\LexiconLock;
+use MpcServices\Handlers\Support\PathName;
+
 /**
  * Сайдкар-реестр НЕПЕРЕВЕДЁННЫХ ключей лексикона по языкам (подход «явный
  * pending-list»). Источник истины для экспорта «только непереведённое»: вместо
@@ -38,9 +41,9 @@ class PendingTranslations
     private function path(string $lang, string $rid): string
     {
         // Компоненты пути приходят из вызывающего кода — отсекаем traversal.
-        // basename безопасен: lang = [a-z]{2,8}, rid санитизируется до
+        // Срез безопасен: lang = [a-z]{2,8}, rid санитизируется до
         // [a-zA-Z0-9_-] выше по стеку, так что для валидных значений это no-op.
-        return $this->lexiconBasePath . basename($lang) . '/.pending/' . basename($rid) . '.json';
+        return $this->lexiconBasePath . basename($lang) . '/.pending/' . PathName::base($rid) . '.json';
     }
 
     /** Список непереведённых ключей языка/ресурса (пусто, если файла нет). */
@@ -80,11 +83,13 @@ class PendingTranslations
     /** Снять ключ с pending (перевод введён). No-op, если ключа там нет. */
     public function remove(string $lang, string $rid, string $key): void
     {
-        $keys     = $this->load($lang, $rid);
-        $filtered = array_values(array_filter($keys, static fn($k) => $k !== $key));
-        if (count($filtered) !== count($keys)) {
-            $this->save($lang, $rid, $filtered);
-        }
+        LexiconLock::run($this->lexiconBasePath, function () use ($lang, $rid, $key): void {
+            $keys     = $this->load($lang, $rid);
+            $filtered = array_values(array_filter($keys, static fn($k) => $k !== $key));
+            if (count($filtered) !== count($keys)) {
+                $this->save($lang, $rid, $filtered);
+            }
+        });
     }
 
     /**
@@ -98,15 +103,17 @@ class PendingTranslations
      */
     public function sync(string $lang, string $rid, array $defaultKeys, array $existingKeys): void
     {
-        $prev     = array_flip($this->load($lang, $rid));
-        $existing = array_flip($existingKeys);
+        LexiconLock::run($this->lexiconBasePath, function () use ($lang, $rid, $defaultKeys, $existingKeys): void {
+            $prev     = array_flip($this->load($lang, $rid));
+            $existing = array_flip($existingKeys);
 
-        $out = [];
-        foreach ($defaultKeys as $k) {
-            if (!isset($existing[$k]) || isset($prev[$k])) {
-                $out[] = $k;
+            $out = [];
+            foreach ($defaultKeys as $k) {
+                if (!isset($existing[$k]) || isset($prev[$k])) {
+                    $out[] = $k;
+                }
             }
-        }
-        $this->save($lang, $rid, $out);
+            $this->save($lang, $rid, $out);
+        });
     }
 }

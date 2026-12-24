@@ -73,7 +73,7 @@ class MigxpageconfiguratorLexiconsOrphansProcessor extends modProcessor
             if (count($parts) !== 3) {
                 continue;
             }
-            $byLang[basename($parts[0])][basename($parts[1])][] = $parts[2];
+            $byLang[basename($parts[0])][\MpcServices\Handlers\Support\PathName::base($parts[1])][] = $parts[2];
         }
 
         $cleared = 0;

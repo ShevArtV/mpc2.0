@@ -33,7 +33,7 @@ class OrphanRegistry
 
     private function path(string $lang, string $rid): string
     {
-        return $this->basePath . basename($lang) . '/.orphan/' . basename($rid) . '.json';
+        return $this->basePath . basename($lang) . '/.orphan/' . \MpcServices\Handlers\Support\PathName::base($rid) . '.json';
     }
 
     /** Кандидаты языка/ресурса: key => ['value'=>…, 'seen_at'=>…, 'prefix'=>…]. */
@@ -79,17 +79,19 @@ class OrphanRegistry
         if (empty($keyValues)) {
             return;
         }
-        $entries = $this->load($lang, $rid);
-        $now = date('c');
-        foreach ($keyValues as $key => $value) {
-            $key = (string)$key;
-            if (isset($entries[$key])) {
-                $entries[$key]['value'] = (string)$value;
-                continue; // seen_at не сдвигаем: важен возраст, а не последний проход
+        LexiconLock::run($this->basePath, function () use ($lang, $rid, $keyValues, $prefix): void {
+            $entries = $this->load($lang, $rid);
+            $now = date('c');
+            foreach ($keyValues as $key => $value) {
+                $key = (string)$key;
+                if (isset($entries[$key])) {
+                    $entries[$key]['value'] = (string)$value;
+                    continue; // seen_at не сдвигаем: важен возраст, а не последний проход
+                }
+                $entries[$key] = ['value' => (string)$value, 'seen_at' => $now, 'prefix' => $prefix];
             }
-            $entries[$key] = ['value' => (string)$value, 'seen_at' => $now, 'prefix' => $prefix];
-        }
-        $this->save($lang, $rid, $entries);
+            $this->save($lang, $rid, $entries);
+        });
     }
 
     /**
@@ -101,14 +103,16 @@ class OrphanRegistry
         if (empty($keys)) {
             return;
         }
-        $entries = $this->load($lang, $rid);
-        if (empty($entries)) {
-            return;
-        }
-        foreach ($keys as $k) {
-            unset($entries[(string)$k]);
-        }
-        $this->save($lang, $rid, $entries);
+        LexiconLock::run($this->basePath, function () use ($lang, $rid, $keys): void {
+            $entries = $this->load($lang, $rid);
+            if (empty($entries)) {
+                return;
+            }
+            foreach ($keys as $k) {
+                unset($entries[(string)$k]);
+            }
+            $this->save($lang, $rid, $entries);
+        });
     }
 
     /**
@@ -126,7 +130,7 @@ class OrphanRegistry
 
         $out = [];
         foreach (glob($dir . '*.json') ?: [] as $f) {
-            $rid = basename($f, '.json');
+            $rid = \MpcServices\Handlers\Support\PathName::base($f, '.json');
             $entries = $this->load($lang, $rid);
             if ($deadline !== null) {
                 $entries = array_filter($entries, static function ($e) use ($deadline) {

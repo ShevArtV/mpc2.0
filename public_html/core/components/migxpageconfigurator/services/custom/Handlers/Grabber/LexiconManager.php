@@ -2,6 +2,7 @@
 
 namespace MpcServices\Handlers\Grabber;
 
+use MpcServices\Handlers\Support\PathName;
 use MpcServices\Helpers\Logging;
 
 /**
@@ -10,6 +11,9 @@ use MpcServices\Helpers\Logging;
 class LexiconManager
 {
     public array $lexicons = [];
+
+    /** @var array<string,array> файл → записи, какими их прочитал getLexicons() */
+    private array $loaded = [];
 
     private string $sectionLexiconPrefix = '';
     private bool   $sectionIsStatic      = false;
@@ -528,14 +532,39 @@ class LexiconManager
 
     public function getLexicons(string $rid, string $basePath): array
     {
-        $rid = basename($rid); // защита от traversal в имени файла лексикона
-        $pathToLexiconFile = $basePath . $rid . '.inc.php';
-        if (file_exists($pathToLexiconFile)) {
-            \MpcServices\Handlers\Lexicon\LexiconStore::forgetCompiled($pathToLexiconFile);
-            include $pathToLexiconFile;
-            return $_lang ?? [];
+        $path = $basePath . PathName::base($rid) . '.inc.php'; // срез — защита от traversal
+        return $this->loaded[$path] = $this->readFile($path);
+    }
+
+    private function readFile(string $path): array
+    {
+        $_lang = [];
+        if (file_exists($path)) {
+            \MpcServices\Handlers\Lexicon\LexiconStore::forgetCompiled($path);
+            include $path;
         }
-        return [];
+        return is_array($_lang) ? $_lang : [];
+    }
+
+    /**
+     * Записи, прочитанные до долгой нарезки, могли устареть: что сами не меняли,
+     * берём с диска, удалённое соседом не возвращаем. Его новые ключи оставит
+     * keepUntouchedKeys().
+     */
+    private function mergeNeighbours(string $path, array $entries): array
+    {
+        $was = $this->loaded[$path] ?? [];
+        $now = $was ? $this->readFile($path) : [];
+        foreach ($entries as $key => $value) {
+            if (array_key_exists($key, $was) && $was[$key] === $value) {
+                if (array_key_exists($key, $now)) {
+                    $entries[$key] = $now[$key];
+                } else {
+                    unset($entries[$key]);
+                }
+            }
+        }
+        return $entries;
     }
 
     public function sanitizeValue(?string $value = ''): string
@@ -735,6 +764,11 @@ class LexiconManager
         $store->withLock(function () use ($allLexicons, $overwrite, $basePathToLexiconFile, $lang, $store): void {
             foreach ($allLexicons as $rid => $lexicons) {
                 $pathToLexiconFile = $basePathToLexiconFile . $rid . '.inc.php';
+                $lexicons = $this->mergeNeighbours($pathToLexiconFile, $lexicons);
+                if (isset($this->loaded[$pathToLexiconFile])) {
+                    // Как передали, а не как записали: вызывающий хранит свои прежние значения.
+                    $this->loaded[$pathToLexiconFile] = $allLexicons[$rid];
+                }
                 // Санитизируем ТОЛЬКО свежую нарезку: значения, уже лежащие в
                 // файле, прошли санитайз при своей записи, а повторный проход
                 // по ним менял бы чужие тексты без причины.

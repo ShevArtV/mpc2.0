@@ -2,6 +2,8 @@
 
 namespace MpcServices\Handlers\Cutter;
 
+use MpcServices\Handlers\Support\PathName;
+
 /**
  * Генерирует PHP/Fenom-код вызова сниппета из пресетов.
  * Полностью независим от MODX и DOM.
@@ -30,7 +32,7 @@ class SnippetCallBuilder
         $firstVarCondition = null;
 
         if (strpos($value[0], '@FILE') === 0) {
-            $presetKey = str_replace('@FILE', '', strtolower(pathinfo($value[0], PATHINFO_FILENAME)));
+            $presetKey = str_replace('@FILE', '', strtolower(PathName::split((string)$value[0])[0]));
         } else {
             $presetKey = str_replace('!', '', strtolower($value[0]));
         }

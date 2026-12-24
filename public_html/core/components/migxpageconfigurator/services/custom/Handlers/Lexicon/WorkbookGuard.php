@@ -25,6 +25,13 @@ class WorkbookGuard
     private const MAX_COLUMN    = 16384;
     private const UNPACK_FACTOR = 10;
     private const CHUNK         = 1048576;
+    /** Наибольший текст, который может оказаться в одной строке листа. */
+    private const MAX_ROW_TEXT  = 8388608;
+    /** Доля memory_limit на справочники книги и столько же — на прочитанные строки. */
+    private const MEMORY_SHARE  = 3;
+    private const DIMENSION     = '/^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?\z/';
+    private const SPANS         = '/^\d+:\d+( \d+:\d+)*\z/';
+    private const ADDRESS       = '/^[A-Z]{1,3}\d+\z/';
 
     private int $maxUpload;
     private int $maxUnpacked;
@@ -34,11 +41,25 @@ class WorkbookGuard
     private int $rows     = 0;
     private int $cells    = 0;
     private int $text     = 0;
+    private int $readCells  = 0;
+    private int $retained   = 0;  // справочники книги, которые разбор держит в памяти
+    private int $rowCells   = 0;  // больше всего занятых ячеек в строке
+    private int $cellText   = 0;  // самый длинный текст ячейки
+    private int $memory;
 
     public function __construct(int $maxMb = self::DEFAULT_MAX_MB)
     {
         $this->maxUpload   = ($maxMb > 0 ? $maxMb : self::DEFAULT_MAX_MB) * 1048576;
         $this->maxUnpacked = $this->maxUpload * self::UNPACK_FACTOR;
+        $limit             = self::bytes((string)ini_get('memory_limit'));
+        $this->memory      = $limit > 0 ? intdiv($limit, self::MEMORY_SHARE) : PHP_INT_MAX;
+    }
+
+    /** Значение настройки PHP вида `256M` в байтах; 0 и меньше — без предела. */
+    private static function bytes(string $value): int
+    {
+        $shift = ['k' => 10, 'm' => 20, 'g' => 30][strtolower(substr(trim($value), -1))] ?? 0;
+        return (int)$value << $shift;
     }
 
     public function checkFile(string $path): void
@@ -80,6 +101,7 @@ class WorkbookGuard
         if (++$this->books > self::MAX_BOOKS) {
             $this->fail('слишком много книг в архиве');
         }
+        $this->retained = $this->rowCells = $this->cellText = 0;
         $zip = new \ZipArchive();
         if ($zip->open($path) !== true) {
             return; // не архив — об этом сообщит сам разбор
@@ -87,11 +109,7 @@ class WorkbookGuard
         try {
             $this->checkEntries($zip);
             for ($i = 0; $i < $zip->numFiles; $i++) {
-                $name   = (string)$zip->getNameIndex($i);
-                if (substr($name, -1) === '/') {
-                    continue;
-                }
-                $stream = $zip->getStream($name);
+                $stream = $zip->getStream((string)$zip->getNameIndex($i));
                 if ($stream === false) {
                     $this->fail('файл внутри книги не читается');
                 }
@@ -100,6 +118,11 @@ class WorkbookGuard
                 } finally {
                     fclose($stream);
                 }
+            }
+            // Общая строка может стоять в каждой ячейке: до проверки прочитанного
+            // разбор успевает собрать строку листа целиком.
+            if ($this->rowCells * $this->cellText > self::MAX_ROW_TEXT) {
+                $this->fail('слишком много текста в строке');
             }
         } finally {
             $zip->close();
@@ -140,40 +163,67 @@ class WorkbookGuard
     {
         $default = 0;     // ширина строки по <dimension>
         $column  = 0;     // последний занятый столбец строки
-        $inRow   = false;
+        $next    = 0;     // столбец предыдущей ячейки
+        $filled  = 0;     // занятых ячеек с начала строки
+        $hasRows = false; // до первой строки <c> — не ячейка листа (calcChain)
+        $textAt  = null;  // глубина ячейки или общей строки, чей текст считается
+        $text    = 0;
         while ($xml->read()) {
-            if ($xml->nodeType === \XMLReader::DOC_TYPE) {
-                $this->fail('в файле есть описание DTD');
-            }
             $name = $xml->localName;
-            if ($xml->nodeType === \XMLReader::END_ELEMENT) {
-                if ($name === 'row') {
-                    $this->cells += $column;
-                    $column = 0;
-                    $inRow  = false;
-                }
-            } elseif ($xml->nodeType === \XMLReader::ELEMENT) {
-                if ($name === 'worksheet') {
-                    $this->sheets++;
-                } elseif ($name === 'dimension') {
-                    $range   = explode(':', (string)$xml->getAttribute('ref'));
-                    $default = isset($range[1]) ? $this->columnOf($range[1]) : 0;
-                } elseif ($name === 'row') {
-                    $this->rows++;
-                    $this->cells += $column;
-                    // Разбор сразу заводит столько ячеек, сколько объявлено.
-                    $spans  = explode(':', (string)$xml->getAttribute('spans'));
-                    $column = isset($spans[1]) ? (int)$spans[1] : $default;
-                    $inRow  = !$xml->isEmptyElement;
-                    $next   = 0;
-                } elseif ($name === 'c' && $inRow) {
-                    $next   = $this->columnOf((string)$xml->getAttribute('r')) ?: $next + 1;
-                    $column = max($column, $next);
-                } elseif ($name === 'c') {
-                    $this->cells++;
-                }
-            } else {
-                continue;
+            switch ($xml->nodeType) {
+                case \XMLReader::DOC_TYPE:
+                    $this->fail('в файле есть описание DTD');
+                    // no break: fail() бросает исключение
+                case \XMLReader::TEXT:
+                case \XMLReader::CDATA:
+                case \XMLReader::SIGNIFICANT_WHITESPACE:
+                    $text += $textAt === null ? 0 : strlen($xml->value);
+                    continue 2;
+                case \XMLReader::END_ELEMENT:
+                    if ($name === 'row') {
+                        $this->cells += $column;
+                        $column = 0;
+                    } elseif ($name === 'c' || $name === 'si') {
+                        $this->cellText = max($this->cellText, $text);
+                        // Строка справочника живёт в памяти и при чтении копируется.
+                        $this->retained += $name === 'si' ? 3 * $text + 64 : 0;
+                        $textAt = $textAt === $xml->depth ? null : $textAt;
+                    }
+                    break;
+                case \XMLReader::ELEMENT:
+                    if (($name === 'c' || $name === 'si') && $textAt === null && !$xml->isEmptyElement) {
+                        $textAt = $xml->depth;
+                        $text   = 0;
+                    }
+                    if ($name === 'worksheet') {
+                        $this->sheets++;
+                    } elseif ($name === 'dimension') {
+                        // Повторный тег ширину не уменьшает: разбор мог запомнить прежнюю.
+                        $range   = explode(':', $this->attribute($xml, 'ref', self::DIMENSION));
+                        $default = max($default, isset($range[1]) ? $this->columnOf($range[1]) : 0);
+                    } elseif ($name === 'row') {
+                        $this->rows++;
+                        $this->cells += $column;
+                        // Разбор сразу заводит столько ячеек, сколько объявлено.
+                        $spans   = explode(':', $this->attribute($xml, 'spans', self::SPANS));
+                        $column  = isset($spans[1]) ? (int)$spans[1] : $default;
+                        $next    = 0;
+                        $filled  = 0;
+                        $hasRows = true;
+                    } elseif ($name === 'c' && $hasRows) {
+                        $next   = $this->columnOf($this->attribute($xml, 'r', self::ADDRESS)) ?: $next + 1;
+                        $column = max($column, $next);
+                        $this->rowCells = max($this->rowCells, ++$filled);
+                    } elseif ($name === 'c') {
+                        $this->cells++;
+                    } elseif ($name === 'si' && $xml->isEmptyElement) {
+                        $this->retained += 64;
+                    } elseif (in_array($name, ['xf', 'numFmt', 'sheet', 'Relationship'], true)) {
+                        $this->retained += 512 + $this->attributesLength($xml);
+                    }
+                    break;
+                default:
+                    continue 2;
             }
             if ($column > self::MAX_COLUMN) {
                 $this->fail('слишком много столбцов');
@@ -183,6 +233,32 @@ class WorkbookGuard
         $this->cells += $column;
         $this->checkCounters();
         $this->checkEncoding();
+    }
+
+    /**
+     * Значение атрибута, только если оно записано ровно по формату: библиотека
+     * чтения ищет адрес внутри строки, и лишний текст рядом она понимает иначе.
+     */
+    private function attribute(\XMLReader $xml, string $name, string $format): string
+    {
+        $value = $xml->getAttribute($name);
+        if ($value === null) {
+            return '';
+        }
+        if (!preg_match($format, $value)) {
+            $this->fail('неверная запись ' . $name . ' в листе');
+        }
+        return $value;
+    }
+
+    private function attributesLength(\XMLReader $xml): int
+    {
+        $length = 0;
+        while ($xml->moveToNextAttribute()) {
+            $length += strlen($xml->value);
+        }
+        $xml->moveToElement();
+        return $length;
     }
 
     /** Кодировку, которую парсер не знает, проверить нельзя — такую книгу не берём. */
@@ -209,14 +285,24 @@ class WorkbookGuard
         return $index;
     }
 
-    /** Общая строка книги повторяется в ячейках сколько угодно раз — считаем прочитанный текст. */
+    /**
+     * Второй рубеж: прочитанная строка листа считается такой, какой её отдал
+     * разбор, — без оглядки на то, что показала проверка XML.
+     */
     public function checkText(array $cells): void
     {
+        $this->readCells += count($cells);
         foreach ($cells as $cell) {
             $this->text += is_string($cell) ? strlen($cell) : 0;
         }
+        if ($this->readCells > self::MAX_CELLS) {
+            $this->fail('слишком много ячеек');
+        }
         if ($this->text > $this->maxUnpacked) {
             $this->fail('слишком много текста');
+        }
+        if (memory_get_usage() > $this->memory) {
+            $this->fail('не хватает памяти сервера, разделите её на части');
         }
     }
 
@@ -238,6 +324,9 @@ class WorkbookGuard
         }
         if ($this->cells > self::MAX_CELLS) {
             $this->fail('слишком много ячеек');
+        }
+        if ($this->retained > $this->memory) {
+            $this->fail('не хватает памяти сервера, разделите её на части');
         }
     }
 

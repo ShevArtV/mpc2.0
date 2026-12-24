@@ -2,6 +2,7 @@
 
 namespace MpcServices\Handlers\Media;
 
+use MpcServices\Handlers\Support\PathName;
 use MpcServices\Handlers\Support\FileName;
 
 /**
@@ -387,7 +388,7 @@ class RemoteMediaIngestor
 
         $props = method_exists($source, 'getPropertyList') ? (array)$source->getPropertyList() : [];
         $tt  = strtolower((string)($props['thumbnailType'] ?? ''));
-        $alt = $tt !== '' ? pathinfo($fileName, PATHINFO_FILENAME) . '.' . $tt : '';
+        $alt = $tt !== '' ? PathName::split($fileName)[0] . '.' . $tt : '';
 
         $predExists = is_file($absDir . $fileName);
         $altExists  = $alt !== '' && $alt !== $fileName && is_file($absDir . $alt);

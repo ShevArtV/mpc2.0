@@ -4,6 +4,9 @@ namespace MpcServices\Handlers;
 
 use MpcServices\Helpers\Logging;
 
+use MpcServices\Handlers\Lexicon\LexiconLock;
+use MpcServices\Handlers\Support\PathName;
+
 /**
  * Синхронизация лексикон-ключей между языками + ведение списка непереведённых
  * ({@see PendingTranslations}). ЕДИНЫЙ сервис для нарезки и редактора:
@@ -54,7 +57,7 @@ class LexiconSync
     private function readLexicon(string $lang, string $identifier): array
     {
         $_lang = [];
-        $file  = $this->baseLexiconPath . basename($lang) . '/' . basename($identifier) . '.inc.php';
+        $file  = $this->baseLexiconPath . basename($lang) . '/' . PathName::base($identifier) . '.inc.php';
         if (is_file($file)) {
             \MpcServices\Handlers\Lexicon\LexiconStore::forgetCompiled($file);
             include $file;
@@ -66,7 +69,7 @@ class LexiconSync
     private function writeLexicon(string $lang, string $identifier, array $entries): void
     {
         $dir  = $this->baseLexiconPath . basename($lang) . '/';
-        $file = $dir . basename($identifier) . '.inc.php';
+        $file = $dir . PathName::base($identifier) . '.inc.php';
         if (empty($entries)) {
             if (is_file($file)) {
                 unlink($file);
@@ -194,9 +197,11 @@ class LexiconSync
             $this->writeLexicon($lang, $identifier, $existing);
 
             if ($lang !== $this->defaultLang) {
-                $keys   = $this->pending->load($lang, $identifier);
-                $keys[] = $key;
-                $this->pending->save($lang, $identifier, $keys);
+                LexiconLock::run($this->baseLexiconPath, function () use ($lang, $identifier, $key): void {
+                    $keys   = $this->pending->load($lang, $identifier);
+                    $keys[] = $key;
+                    $this->pending->save($lang, $identifier, $keys);
+                });
             }
         }
         });

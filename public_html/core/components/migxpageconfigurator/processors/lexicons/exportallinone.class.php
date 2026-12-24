@@ -155,7 +155,7 @@ class MigxpageconfiguratorLexiconsExportallinoneProcessor extends modProcessor
 
         if ($requested !== '') {
             foreach (array_filter(array_map('trim', explode(',', $requested))) as $name) {
-                $name = basename($name); // strip path separators
+                $name = \MpcServices\Handlers\Support\PathName::base($name); // strip path separators
                 if (!in_array($name, $this->systemFiles, true)
                     && file_exists($lexiconBase . $defaultLang . '/' . $name . '.inc.php')) {
                     $rids[] = $name;
@@ -163,7 +163,7 @@ class MigxpageconfiguratorLexiconsExportallinoneProcessor extends modProcessor
             }
         } else {
             foreach (glob($lexiconBase . $defaultLang . '/*.inc.php') ?: [] as $f) {
-                $name = basename($f, '.inc.php');
+                $name = \MpcServices\Handlers\Support\PathName::base($f, '.inc.php');
                 if (!in_array($name, $this->systemFiles, true)) {
                     $rids[] = $name;
                 }

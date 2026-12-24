@@ -16,7 +16,11 @@ class MigxpageconfiguratorLexiconsUpdatekeyProcessor extends modProcessor
 
     public function process()
     {
-        $filename = basename($this->getProperty('filename', ''));
+        $corePath = $this->modx->getOption('migxpageconfigurator_core_path', null,
+            $this->modx->getOption('core_path') . 'components/migxpageconfigurator/');
+        require_once $corePath . 'services/vendor/autoload.php';
+
+        $filename = \MpcServices\Handlers\Support\PathName::base($this->getProperty('filename', ''));
         $lang     = basename($this->getProperty('lang', ''));
         $key      = $this->getProperty('key', '');
         $value    = $this->getProperty('value', '');
@@ -34,10 +38,6 @@ class MigxpageconfiguratorLexiconsUpdatekeyProcessor extends modProcessor
 
         $lexiconBase = $this->modx->getOption('core_path')
             . $this->modx->getOption('mpc_lexicon_path', null, 'components/migxpageconfigurator/lexicon/');
-
-        $corePath = $this->modx->getOption('migxpageconfigurator_core_path', null,
-            $this->modx->getOption('core_path') . 'components/migxpageconfigurator/');
-        require_once $corePath . 'services/vendor/autoload.php';
 
         // Запись идёт через общий писатель: та же блокировка и та же сверка
         // ожидаемого значения, что у импорта книги. Свойство `expected` — то

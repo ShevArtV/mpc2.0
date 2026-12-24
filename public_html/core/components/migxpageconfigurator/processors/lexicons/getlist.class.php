@@ -30,7 +30,7 @@ class MigxpageconfiguratorLexiconsGetlistProcessor extends modProcessor
 
         $rows = [];
         foreach ($files as $file) {
-            $name = basename($file, '.inc.php');
+            $name = \MpcServices\Handlers\Support\PathName::base($file, '.inc.php');
             if (in_array($name, ['default', 'properties', 'setting'])) {
                 continue;
             }

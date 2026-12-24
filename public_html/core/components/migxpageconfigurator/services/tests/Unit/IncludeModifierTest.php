@@ -33,7 +33,7 @@ class IncludeModifierTest extends TestCase
     {
         $modx = new class extends ModxStub {
             public array $opts = [];
-            public function getOption(string $key, $default = null, $defaultValue = null): mixed
+            public function getOption(string $key, $default = null, $defaultValue = null)
             {
                 return $this->opts[$key] ?? $defaultValue;
             }

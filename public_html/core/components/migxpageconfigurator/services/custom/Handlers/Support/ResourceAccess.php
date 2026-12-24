@@ -6,13 +6,14 @@ namespace MpcServices\Handlers\Support;
  * Права менеджера на конкретный ресурс.
  *
  * MODX выбирает правила доступа по ТЕКУЩЕМУ контексту, а процессоры пакета
- * всегда работают в mgr. Поэтому политика ресурса проверяется и в админке, и в
- * контексте самого ресурса. Право сохранять документы — действие менеджера: как
- * и ядро при сохранении ресурса, спрашиваем его в админке.
+ * всегда работают в mgr. Сохранение — действие менеджера: право и политику `save`
+ * спрашиваем в админке, как ядро. В контексте страницы достаточно просмотра, но
+ * он обязателен: по одной админке чужой контекст неотличим от своего.
  */
 class ResourceAccess
 {
     private const MANAGER = 'mgr';
+    private const VIEW    = ['view', 'load'];
 
     private \modX $modx;
 
@@ -28,11 +29,11 @@ class ResourceAccess
 
     public function canRead(int $rid): bool
     {
-        return $this->check($rid, ['view', 'load'], '');
+        return $this->check($rid, self::VIEW, '');
     }
 
-    /** @param string[] $policies достаточно любой из них, но в каждом контексте */
-    private function check(int $rid, array $policies, string $permission): bool
+    /** @param string[] $manager политики в админке, достаточно любой; в контексте страницы — просмотр */
+    private function check(int $rid, array $manager, string $permission): bool
     {
         if (!$this->modx->user || !$this->modx->user->isAuthenticated(self::MANAGER)) {
             return false;
@@ -49,8 +50,9 @@ class ResourceAccess
         })) {
             return false;
         }
-        foreach (array_unique([$context, self::MANAGER]) as $key) {
-            if (!$this->inContext($key, function () use ($rid, $policies) {
+        // Порядок важен: у страницы самой админки остаются политики менеджера.
+        foreach ([$context => self::VIEW, self::MANAGER => $manager] as $key => $policies) {
+            if (!$this->inContext((string)$key, function () use ($rid, $policies) {
                 return $this->policyAllows($rid, $policies);
             })) {
                 return false;

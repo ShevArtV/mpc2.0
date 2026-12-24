@@ -2,6 +2,8 @@
 
 namespace MpcServices\Handlers\Lexicon;
 
+use MpcServices\Handlers\Support\PathName;
+
 /**
  * Чтение книги импорта (xlsx или ZIP из xlsx) в плоский список листов.
  *
@@ -23,7 +25,8 @@ class WorkbookReader
         $guard->checkFile($path);
         if (!preg_match('/\.zip$/i', $path)) {
             $guard->checkBook($path);
-            return self::readXlsx($path, basename($path), basename($path), $guard);
+            $name = PathName::base($path);
+            return self::readXlsx($path, $name, $name, $guard);
         }
 
         $zip = new \ZipArchive();
@@ -58,7 +61,7 @@ class WorkbookReader
             if ($entry === '' || substr($entry, -1) === '/') {
                 continue; // каталоги
             }
-            $name = basename($entry);
+            $name = PathName::base($entry);
             if (!preg_match('/\.xlsx$/i', $name)) {
                 continue;
             }
@@ -93,6 +96,11 @@ class WorkbookReader
     /** @return array<int,array{file:string,book:string,sheet:string,headers:array,rows:array}> */
     public static function readXlsx(string $path, string $fileLabel, string $book, ?WorkbookGuard $guard = null): array
     {
+        if (!$guard) {
+            $guard = new WorkbookGuard();
+            $guard->checkFile($path);
+            $guard->checkBook($path);
+        }
         $reader = \OpenSpout\Reader\Common\Creator\ReaderFactory::createFromType('xlsx');
         $reader->open($path);
         $sheets = [];
@@ -102,9 +110,7 @@ class WorkbookReader
             $idx = 0;
             foreach ($sheet->getRowIterator() as $row) {
                 $cells = $row->toArray();
-                if ($guard) {
-                    $guard->checkText($cells);
-                }
+                $guard->checkText($cells);
                 if ($idx === 0) {
                     $headers = $cells;
                 } else {

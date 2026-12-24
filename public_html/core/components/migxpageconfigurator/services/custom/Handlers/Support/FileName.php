@@ -100,9 +100,8 @@ class FileName
      */
     public static function forFileName(?\modX $modx, string $fileName, array $ctx = []): string
     {
-        $fileName = self::stripPath($fileName);
-        $ext      = strtolower((string)pathinfo($fileName, PATHINFO_EXTENSION));
-        $base     = (string)pathinfo($fileName, PATHINFO_FILENAME);
+        [$base, $ext] = PathName::split($fileName);
+        $ext          = strtolower($ext);
 
         // Имя целиком из расширения ('.htaccess') — базы нет, всё уходит в ext.
         // Отдаём базу нормализатору, а расширение таким именем не считаем.
@@ -154,7 +153,7 @@ class FileName
     public static function defaultPolicy(string $name, string $kind = self::KIND_FILE): string
     {
         $sep  = $kind === self::KIND_DIR ? '_' : '-';
-        $name = self::stripPath($name);
+        $name = PathName::base($name);
         $name = self::toAscii($name);
         $name = strtolower(trim($name));
         $name = (string)preg_replace('/[^a-z0-9]+/', $sep, $name);
@@ -253,7 +252,7 @@ class FileName
      */
     public static function harden(string $name, string $kind = self::KIND_FILE, string $ext = ''): string
     {
-        $name = self::stripPath($name);
+        $name = PathName::base($name);
         $name = (string)preg_replace('/[\x00-\x1f\x7f]+/', '', $name);
         $name = str_replace('.', $kind === self::KIND_DIR ? '_' : '-', $name);
         $name = trim($name, " \t\n\r\0\x0B-_");
@@ -304,19 +303,6 @@ class FileName
             }
         }
         return false;
-    }
-
-    /**
-     * Срез каталогов: имя не должно уводить запись из целевой папки. basename()
-     * не годится — он зависит от локали и по-разному ведёт себя с '\' на разных
-     * платформах, а сюда приходит и windows-разделитель ('..\shell').
-     */
-    private static function stripPath(string $name): string
-    {
-        $name = trim(str_replace(['\\', "\0"], ['/', ''], $name));
-        $name = rtrim($name, '/');
-        $pos  = strrpos($name, '/');
-        return $pos === false ? $name : (string)substr($name, $pos + 1);
     }
 
     private static function fallback(string $kind): string

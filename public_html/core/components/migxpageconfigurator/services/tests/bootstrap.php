@@ -29,7 +29,7 @@ if (!class_exists('modX')) {
             $this->cacheManager = new stdClass();
         }
 
-        public function getOption(string $key, $default = null, $defaultValue = null): mixed
+        public function getOption(string $key, $default = null, $defaultValue = null)
         {
             return $defaultValue ?? $default;
         }

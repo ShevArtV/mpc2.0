@@ -23,7 +23,7 @@ class MigxpageconfiguratorLexiconsExportProcessor extends modProcessor
 
         $this->modx->lexicon->load('migxpageconfigurator:default');
 
-        $filename = basename($this->getProperty('filename', ''));
+        $filename = \MpcServices\Handlers\Support\PathName::base($this->getProperty('filename', ''));
         if (!$filename) {
             return $this->failure($this->modx->lexicon('mpc_err_no_filename'));
         }

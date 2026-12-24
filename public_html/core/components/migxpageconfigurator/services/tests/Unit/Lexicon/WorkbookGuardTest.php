@@ -89,8 +89,90 @@ class WorkbookGuardTest extends TestCase
             'корень не worksheet' => ['<a>' . str_repeat('<row><c r="XFD1"/></row>', 200) . '</a>'],
             'ширина строки' => [self::sheet(str_repeat('<row spans="1:16384"/>', 200))],
             'ширина листа' => ['<worksheet><dimension ref="A1:XFD9"/>' . str_repeat('<row/>', 200) . '</worksheet>'],
+            'лишнее перед адресом листа'  => [self::wide('x: A1:XFD3000')],
+            'адрес листа с пробелом'      => [self::wide('A1: A1:XFD3000')],
+            'строчные буквы в адресе'     => [self::wide('A1:a1 A1:XFD3000')],
+            'перевод строки в адресе'     => [self::wide("A1:B2&#10;")],
+            'два адреса листа'            => [self::wide('A1:XFD3000"/><dimension ref="A1')],
+            'лишнее в ширине строки'      => [self::sheet('<row spans="1:2x"/>')],
+            'лишнее в адресе ячейки'      => [self::sheet('<row><c r="A1:XFD1"/></row>')],
+            'ячейка после вложенной строки' => [self::sheet(str_repeat('<row><row/><c r="XFD1"/></row>', 200))],
+            'длинный текст в широкой строке' => ['<a><si><t>' . str_repeat('a', 90000) . '</t></si>'
+                . self::sheet('<row>' . str_repeat('<c/>', 100) . '</row>') . '</a>'],
             'DTD'         => ['<!DOCTYPE a [<!ENTITY b "c">]>' . self::sheet('')],
         ];
+    }
+
+    private static function wide(string $ref): string
+    {
+        return '<worksheet><dimension ref="' . $ref . '"/>' . str_repeat('<row/>', 3000) . '</worksheet>';
+    }
+
+    /** Имя с косой чертой в конце не прячет лист от проверки. */
+    public function testEntryNamedAsFolderIsChecked(): void
+    {
+        $path = $this->zip('dir.xlsx', ['xl/sheet1.xmlX' => self::wide('A1:XFD3000')]);
+        file_put_contents($path, str_replace('xl/sheet1.xmlX', 'xl/sheet1.xml/', file_get_contents($path)));
+        $this->expectException(\RuntimeException::class);
+        (new WorkbookGuard(1))->checkBook($path);
+    }
+
+    public function testEmptyFolderEntryIsAccepted(): void
+    {
+        $zip = new \ZipArchive();
+        $zip->open($path = $this->book());
+        $zip->addEmptyDir('xl/media');
+        $zip->close();
+        $this->assertCount(1, WorkbookReader::read($path, $this->dir));
+    }
+
+    /** @dataProvider ordinarySheets */
+    public function testOrdinaryNotationIsAccepted(string $sheet): void
+    {
+        (new WorkbookGuard(1))->checkBook($this->zip('ok1.xlsx', ['xl/worksheets/sheet1.xml' => $sheet]));
+        $this->addToAssertionCount(1);
+    }
+
+    public static function ordinarySheets(): array
+    {
+        $rows = '<sheetData><row r="1" spans="1:2 5:6"><c r="A1"/><c r="F1"/></row><row><c/><c/></row></sheetData></worksheet>';
+        return [
+            'Excel'           => ['<worksheet><dimension ref="A1:F2"/>' . $rows],
+            'одна ячейка'     => ['<worksheet><dimension ref="A1"/>' . $rows],
+            'Google Таблицы'  => ['<worksheet>' . $rows],
+        ];
+    }
+
+    /** Второй рубеж не зависит от проверки XML: считает то, что отдал разбор. */
+    public function testReadCellsAreLimited(): void
+    {
+        $guard = new WorkbookGuard(1);
+        $row   = array_fill(0, 16384, null);
+        $this->expectException(\RuntimeException::class);
+        for ($i = 0; $i < 184; $i++) {
+            $guard->checkText($row);
+        }
+    }
+
+    /** Книга на пределе либо читается, либо отклоняется — процесс не падает. */
+    public function testBookAtTheLimitDoesNotExhaustMemory(): void
+    {
+        $path   = $this->dir . 'max.xlsx';
+        $writer = WriterEntityFactory::createXLSXWriter();
+        $writer->openToFile($path);
+        for ($i = 0; $i < 60000; $i++) {
+            $writer->addRow(WriterEntityFactory::createRowFromArray(["k$i", "v$i", 1, 1, 1, 1]));
+        }
+        $writer->close();
+        $script = $this->dir . 'run.php';
+        file_put_contents($script, '<?php error_reporting(E_ALL & ~E_DEPRECATED); require $argv[1];'
+            . ' try { $n = count(' . WorkbookReader::class . '::read($argv[2], $argv[3])[0]["rows"]); echo "rows $n"; }'
+            . ' catch (RuntimeException $e) { echo "refused"; }');
+        foreach (['48M' => 'refused', '512M' => 'rows 59999'] as $limit => $expected) {
+            $this->assertSame($expected, trim((string)shell_exec(implode(' ', array_map('escapeshellarg', [
+                PHP_BINARY, '-d', 'memory_limit=' . $limit, $script, dirname(__DIR__, 3) . '/vendor/autoload.php', $path, $this->dir,
+            ])) . ' 2>&1')), $limit);
+        }
     }
 
     public function testUploadSizeIsLimited(): void

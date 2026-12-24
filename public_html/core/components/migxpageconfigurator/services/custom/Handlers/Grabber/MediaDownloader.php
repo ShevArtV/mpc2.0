@@ -2,6 +2,7 @@
 
 namespace MpcServices\Handlers\Grabber;
 
+use MpcServices\Handlers\Support\PathName;
 use MpcServices\Handlers\Media\RemoteMediaIngestor;
 use MpcServices\Handlers\Support\FileName;
 
@@ -154,7 +155,7 @@ class MediaDownloader
         $this->downloadPath = $dir;
 
         $urlPath  = parse_url($attrValue, PHP_URL_PATH) ?: $attrValue;
-        $fileName = pathinfo($urlPath, PATHINFO_FILENAME);
+        $fileName = PathName::split((string)$urlPath)[0];
         if ($language) {
             $fileName = $language . '-' . $fileName;
         }
