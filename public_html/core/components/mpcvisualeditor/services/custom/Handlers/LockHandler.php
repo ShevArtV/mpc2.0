@@ -83,12 +83,17 @@ class LockHandler
 
     private function key(int $rid): string
     {
-        return 'res_' . $rid;
+        return 'lock_' . $rid;
     }
 
     private function opts(): array
     {
-        return [\xPDO::OPT_CACHE_KEY => self::PARTITION];
+        // Не PHP-формат: его чтение идёт через opcache и до revalidate_freq секунд
+        // отдаёт прежнего владельца блокировки.
+        return [
+            \xPDO::OPT_CACHE_KEY => self::PARTITION,
+            \xPDO::OPT_CACHE_FORMAT => \xPDOCacheManager::CACHE_SERIALIZE,
+        ];
     }
 
     private function ttl(): int
