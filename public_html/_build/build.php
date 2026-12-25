@@ -819,7 +819,9 @@ class modExtraPackage
         $vendorKeep = ['composer', 'autoload.php', 'imangazaliev', 'openspout'];
 
         // Удаление: файлы сайта сохраняются до того, как файловые резолверы ниже сотрут каталог
-        $vehicle->resolve('php', ['source' => $this->config['resolvers'] . '0auninstall.php']);
+        if (is_file($this->config['resolvers'] . '0auninstall.php')) { // у mpcVisualEditor его нет
+            $vehicle->resolve('php', ['source' => $this->config['resolvers'] . '0auninstall.php']);
+        }
 
         foreach (scandir($coreDir) as $item) {
             if (in_array($item, ['.', '..'], true)) {
