@@ -75,10 +75,13 @@ class pdoToolsOnFenomInit extends PluginHandler
 
     private function lexicon($args)
     {
+        // Два порядка аргументов: (ключ, язык, параметры) — наш, (ключ, параметры, язык) — pdoTools,
+        // им пользуются чанки miniShop2. Параметры — всегда массив, по нему и различаем.
         $key = $args[0];
-        $language = $args[1] ?? $this->modx->getOption('cultureKey');
-        $params = $args[2] ?? [];
-        $result = $this->modx->lexicon($key, $params, $language);
+        [$language, $params] = is_array($args[1] ?? null)
+            ? [$args[2] ?? null, $args[1]]
+            : [$args[1] ?? null, $args[2] ?? []];
+        $result = $this->modx->lexicon($key, $params, $language ?? $this->modx->getOption('cultureKey'));
         if($result === $key){
             return '';
         }
