@@ -52,6 +52,14 @@ class FenomFieldsReportTest extends TestCase
         );
         self::assertStringContainsString('note — значений: 1 (TV note (по умолчанию)). Например', $result['message']);
 
+        self::assertStringContainsString("mpc_fenom_allowed_fields = alt,img,introtext,note\nНастройку контекста", $result['message']);
+        self::assertSame(['img', 'introtext', 'note'], array_keys($result['data']['fields']));
+
+        $this->db->exec('DELETE FROM x_site_tmplvar_contentvalues WHERE contentid > 15');
+        $result = (new FenomCheck($this->modx()))->run('');
+        self::assertSame('img,introtext,note', $result['data']['suggested']);
+        self::assertStringContainsString('ресурс 15). Например', $result['message']);
+
         $result = (new FenomCheck($this->modx()))->run('img,introtext,note');
         self::assertTrue($result['success']);
         self::assertSame(['fields' => []], $result['data']);
@@ -81,7 +89,7 @@ class FenomFieldsReportTest extends TestCase
         $this->db->exec('DROP TABLE x_site_content');
         $log = $this->install(1);
         self::assertCount(1, $log);
-        self::assertStringContainsString('Поля с Fenom не проверены: Не удалось прочитать поля сайта', $log[0]);
+        self::assertStringContainsString('Поля с Fenom не проверены: Не удалось прочитать поля сайта: HY000 1 no such table', $log[0]);
     }
 
     /** @return string[] журнал */

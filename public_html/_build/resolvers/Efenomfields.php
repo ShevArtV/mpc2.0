@@ -8,7 +8,7 @@
  * @var xPDOTransport $transport
  * @var array $options
  */
-if (!$transport->xpdo || $options[xPDOTransport::PACKAGE_ACTION] === xPDOTransport::ACTION_UNINSTALL) {
+if ($options[xPDOTransport::PACKAGE_ACTION] === xPDOTransport::ACTION_UNINSTALL) {
     return true;
 }
 $modx = $transport->xpdo;

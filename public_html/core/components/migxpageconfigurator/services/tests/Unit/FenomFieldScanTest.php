@@ -43,12 +43,14 @@ class FenomFieldScanTest extends TestCase
         $inner = json_encode([['img' => '{$a}', 'alt' => '{$b}'], ['img' => 'x']]);
         $scan->add('mpc_config', json_encode([['resources' => '$_modx->resource.alias', 'slides' => $inner, 'n' => 5]]), 'ресурс 1');
         $scan->add('mpc_config', '[["{$z}"]]', 'ресурс 2');
+        $scan->add('mpc_config', '{"note":"{$n}"}', 'ресурс 3');
         $scan->add('img', '{$c}', 'ресурс 2');
         $scan->add('img', '{$c}', 'ресурс 2');
 
         self::assertSame([
             'img'        => ['where' => ['ресурс 1', 'ресурс 2'], 'count' => 3, 'sample' => '{$a}'],
             'mpc_config' => ['where' => ['ресурс 2'], 'count' => 1, 'sample' => '{$z}'],
+            'note'       => ['where' => ['ресурс 3'], 'count' => 1, 'sample' => '{$n}'],
             'resources'  => ['where' => ['ресурс 1'], 'count' => 1, 'sample' => '$_modx->resource.alias'],
         ], $scan->result());
     }
@@ -73,6 +75,6 @@ class FenomFieldScanTest extends TestCase
         $scan->add('a', " {\$a}\n\n" . str_repeat('я', 200), 'ресурс 1');
         $scan->add('b', "{\$a}\xFF" . str_repeat('z', 200), 'ресурс 1');
         self::assertSame('{$a} ' . str_repeat('я', 75), $scan->result()['a']['sample']);
-        self::assertSame(80, strlen($scan->result()['b']['sample']));
+        self::assertSame("{\$a}\xFF" . str_repeat('z', 75), $scan->result()['b']['sample']);
     }
 }
