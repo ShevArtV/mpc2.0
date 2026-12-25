@@ -301,7 +301,8 @@ class modExtraPackage
             xPDOTransport::RELATED_OBJECT_ATTRIBUTES => [
                 'PluginEvents' => [
                     xPDOTransport::PRESERVE_KEYS => true,
-                    xPDOTransport::UPDATE_OBJECT => true,
+                    // Приоритет существующего события — настройка сайта.
+                    xPDOTransport::UPDATE_OBJECT => false,
                     xPDOTransport::UNIQUE_KEY => ['pluginid', 'event'],
                 ],
             ],

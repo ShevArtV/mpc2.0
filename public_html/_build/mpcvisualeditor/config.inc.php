@@ -23,7 +23,7 @@ if (!defined('PKG_NAME')) {
 return [
     'name' => 'mpcVisualEditor',
     'name_lower' => 'mpcvisualeditor',
-    'version' => '1.2.14',
+    'version' => '1.2.15',
     'release' => 'rc',
 
     // Пакетные ресурсы и сборочные каталоги — свои, не общие с mpc.
@@ -38,7 +38,8 @@ return [
         'chunks' => true,
         'menus' => false,
         'permission' => false,
-        'plugins' => true,
+        // false: выключенность плагина и приоритеты событий сайта сохраняет 5plugins.php
+        'plugins' => false,
         'policies' => false,
         'policy_templates' => false,
         'resources' => false,

@@ -81,6 +81,8 @@ class Cli
                     return $this->configs($action, $args, $opts, $out);
                 case 'cache':
                     return $this->cache($action, $args, $opts, $out);
+                case 'fenom':
+                    return $this->fenom($action, $opts, $out);
                 case 'theme':
                     return $this->theme($action, $args, $opts, $out);
                 case 'lexicon':
@@ -301,6 +303,15 @@ class Cli
         $ids = (string)($args[0] ?? ($opts['ids'] ?? ''));
         $this->mpc()->render->clearCache($ids);
         return $out->result(['success' => true, 'message' => $ids !== '' ? "Очищены parsed: $ids" : 'Очищены все parsed-файлы']);
+    }
+
+    private function fenom(string $action, array $opts, Output $out): int
+    {
+        if ($action !== 'check') {
+            return $out->result(['success' => false, 'message' => 'fenom check [--ctx=web] [--allowed=поле,поле] — поля, Fenom в которых выводится текстом']);
+        }
+        $this->useContext($opts);
+        return $out->result((new FenomCheck($this->modx))->run(isset($opts['allowed']) ? (string)$opts['allowed'] : null));
     }
 
     /**
@@ -850,6 +861,7 @@ class Cli
             '  cut <файл.tpl|all> --theme=<имя>   — нарезать ТОЛЬКО вёрстку темы (контент не трогается)',
             '  configs sync             — применить сид MIGX-конфигов (merge)',
             '  cache clear [id,…]       — очистить запечённые parsed/ (без id — все)',
+            '  fenom check [--ctx=web] [--allowed=поле,поле]   — поля с Fenom вне mpc_fenom_allowed_fields (ничего не пишет; код 1 — есть)',
             '  theme set <name> [--template=ID] | clear [--template=ID] | status   — переключение темы оформления',
             '  lexicon   export-all | export-untranslated <filename> | list',
             '  lexicon   plan <файл.xlsx|zip>   — трёхсторонний план импорта книги (ничего не пишет)',

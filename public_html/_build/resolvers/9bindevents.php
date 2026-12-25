@@ -3,7 +3,10 @@
  * Resolver: гарантирует привязку плагина MigxPageConfigurator ко ВСЕМ нужным
  * системным событиям.
  *
- * Зачем: MODX при UPGRADE обновляет КОД плагина, но НЕ до-создаёт привязки
+ * Существующий плагин архив не перезаписывает: выключенность и приоритеты событий —
+ * настройки сайта. Код плагина обновляется здесь.
+ *
+ * Зачем: MODX при UPGRADE НЕ до-создаёт привязки
  * modPluginEvent для НОВЫХ событий, если плагин уже существует (в build.php
  * PluginEvents пакуются с PRESERVE_KEYS=true, а pluginid на этапе сборки = 0).
  * Из-за этого, например, OnMODXInit (регистрация модели mpcType/
@@ -28,6 +31,7 @@ switch ($options[xPDOTransport::PACKAGE_ACTION]) {
     case xPDOTransport::ACTION_INSTALL:
     case xPDOTransport::ACTION_UPGRADE:
         $requiredEvents = [
+            'OnBeforeDocFormSave',
             'OnCacheUpdate',
             'OnContextSave',
             'OnDocFormDelete',
@@ -46,6 +50,17 @@ switch ($options[xPDOTransport::PACKAGE_ACTION]) {
             break;
         }
         $pluginId = (int)$plugin->get('id');
+
+        $file = $modx->getOption('core_path') . 'components/migxpageconfigurator/elements/plugins/plugin.migxpageconfigurator.php';
+        $code = is_file($file) ? trim((string)preg_replace('/\A\s*<\?php/', '', (string)file_get_contents($file))) : '';
+        if ($code === '') {
+            $modx->log(modX::LOG_LEVEL_ERROR, '[MPC] Код плагина не обновлён: не прочитан ' . $file);
+        } elseif (!$plugin->get('static') && trim((string)$plugin->get('plugincode')) !== $code) {
+            $plugin->set('plugincode', $code);
+            if (!$plugin->save()) {
+                $modx->log(modX::LOG_LEVEL_ERROR, '[MPC] Код плагина не обновлён: база не приняла запись');
+            }
+        }
 
         foreach ($requiredEvents as $eventName) {
             // Системное событие должно существовать — иначе привязка бессмысленна

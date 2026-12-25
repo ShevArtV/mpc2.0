@@ -16,7 +16,7 @@ if (!defined('PKG_NAME')) {
 return [
     'name' => 'MigxPageConfigurator',
     'name_lower' => 'migxpageconfigurator',
-    'version' => '2.6.17',
+    'version' => '2.6.18',
     'release' => 'pl',
     // Install package to site right after build
     'install' => false,
@@ -27,7 +27,8 @@ return [
         // не доедет до сайтов, где пакет уже стоит (пункт обновляется по text).
         'menus' => true,
         'permission' => false,
-        'plugins' => true,
+        // false: выключенность плагина и приоритеты событий сайта сохраняет 9bindevents.php
+        'plugins' => false,
         'policies' => false,
         'policy_templates' => false,
         // false: иначе при удалении пакета xPDO сотрёт «Типы страниц» вместе с дочерними
