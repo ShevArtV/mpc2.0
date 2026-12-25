@@ -12,6 +12,9 @@ class ResolverModx
         'modtemplatevar'         => 'name, category, static, static_file, default_text',
         'modtemplatevartemplate' => 'tmplvarid, templateid',
         'mpctypedata'            => 'note',
+        'modplugin'              => 'name, disabled, static, static_file, plugincode',
+        'modpluginevent'         => 'pluginid, event, priority, propertyset',
+        'modevent'               => 'name, groupname',
     ];
 
     public \PDO $db;
@@ -105,7 +108,7 @@ class ResolverModx
 
     public function getCount(string $class, array $criteria = []): int
     {
-        return 0;
+        return count($this->getCollection($class, $criteria));
     }
 
     /** Единственный запрос резолверов через newQuery — имена и ID полей TV. */

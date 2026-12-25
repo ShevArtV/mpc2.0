@@ -4,11 +4,11 @@ $xpdo_meta_map['mpcveChangeLog']= array (
   'version' => '1.0',
   'table' => 'mpcve_changelog',
   'extends' => 'xPDOObject',
-  'tableMeta' =>
+  'tableMeta' => 
   array (
     'engine' => 'InnoDB',
   ),
-  'fields' =>
+  'fields' => 
   array (
     'id' => NULL,
     'resource_id' => 0,
@@ -24,9 +24,9 @@ $xpdo_meta_map['mpcveChangeLog']= array (
     'reverted' => 0,
     'created_on' => 0,
   ),
-  'fieldMeta' =>
+  'fieldMeta' => 
   array (
-    'id' =>
+    'id' => 
     array (
       'dbtype' => 'int',
       'precision' => '10',
@@ -36,7 +36,7 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'index' => 'pk',
       'generated' => 'native',
     ),
-    'resource_id' =>
+    'resource_id' => 
     array (
       'dbtype' => 'int',
       'precision' => '11',
@@ -44,7 +44,7 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'null' => false,
       'default' => 0,
     ),
-    'user_id' =>
+    'user_id' => 
     array (
       'dbtype' => 'int',
       'precision' => '11',
@@ -52,7 +52,7 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'null' => false,
       'default' => 0,
     ),
-    'username' =>
+    'username' => 
     array (
       'dbtype' => 'varchar',
       'precision' => '100',
@@ -60,7 +60,7 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'null' => false,
       'default' => '',
     ),
-    'action' =>
+    'action' => 
     array (
       'dbtype' => 'varchar',
       'precision' => '32',
@@ -68,7 +68,7 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'null' => false,
       'default' => '',
     ),
-    'section' =>
+    'section' => 
     array (
       'dbtype' => 'varchar',
       'precision' => '190',
@@ -76,7 +76,7 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'null' => false,
       'default' => '',
     ),
-    'field' =>
+    'field' => 
     array (
       'dbtype' => 'varchar',
       'precision' => '190',
@@ -84,25 +84,25 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'null' => false,
       'default' => '',
     ),
-    'address' =>
+    'address' => 
     array (
       'dbtype' => 'text',
       'phptype' => 'string',
       'null' => true,
     ),
-    'old_value' =>
+    'old_value' => 
     array (
       'dbtype' => 'mediumtext',
       'phptype' => 'string',
       'null' => true,
     ),
-    'new_value' =>
+    'new_value' => 
     array (
       'dbtype' => 'mediumtext',
       'phptype' => 'string',
       'null' => true,
     ),
-    'revertable' =>
+    'revertable' => 
     array (
       'dbtype' => 'tinyint',
       'precision' => '1',
@@ -110,7 +110,7 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'null' => false,
       'default' => 0,
     ),
-    'reverted' =>
+    'reverted' => 
     array (
       'dbtype' => 'tinyint',
       'precision' => '1',
@@ -118,7 +118,7 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'null' => false,
       'default' => 0,
     ),
-    'created_on' =>
+    'created_on' => 
     array (
       'dbtype' => 'int',
       'precision' => '11',
@@ -127,17 +127,17 @@ $xpdo_meta_map['mpcveChangeLog']= array (
       'default' => 0,
     ),
   ),
-  'indexes' =>
+  'indexes' => 
   array (
-    'PRIMARY' =>
+    'PRIMARY' => 
     array (
       'alias' => 'PRIMARY',
       'primary' => true,
       'unique' => true,
       'type' => 'BTREE',
-      'columns' =>
+      'columns' => 
       array (
-        'id' =>
+        'id' => 
         array (
           'length' => '',
           'collation' => 'A',
@@ -145,21 +145,21 @@ $xpdo_meta_map['mpcveChangeLog']= array (
         ),
       ),
     ),
-    'res_created' =>
+    'res_created' => 
     array (
       'alias' => 'res_created',
       'primary' => false,
       'unique' => false,
       'type' => 'BTREE',
-      'columns' =>
+      'columns' => 
       array (
-        'resource_id' =>
+        'resource_id' => 
         array (
           'length' => '',
           'collation' => 'A',
           'null' => false,
         ),
-        'created_on' =>
+        'created_on' => 
         array (
           'length' => '',
           'collation' => 'A',
