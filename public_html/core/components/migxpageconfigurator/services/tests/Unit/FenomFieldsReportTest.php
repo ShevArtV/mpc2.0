@@ -58,7 +58,14 @@ class FenomFieldsReportTest extends TestCase
         $this->db->exec('DELETE FROM x_site_tmplvar_contentvalues WHERE contentid > 15');
         $result = (new FenomCheck($this->modx()))->run('');
         self::assertSame('img,introtext,note', $result['data']['suggested']);
-        self::assertStringContainsString('ресурс 15). Например', $result['message']);
+        self::assertSame(implode("\n", [
+            'Fenom в этих полях выводится текстом:',
+            '  img — значений: 5 (ресурс 11, ресурс 12, ресурс 13, ресурс 14, ресурс 15). Например: {$a}',
+            '  introtext — значений: 1 (ресурс 1). Например: {$i}',
+            '  note — значений: 1 (TV note (по умолчанию)). Например: {$d}',
+            'Если он должен исполняться и поля заполняют доверенные менеджеры, задайте mpc_fenom_allowed_fields = img,introtext,note',
+            'Настройку контекста проверяйте отдельно: --ctx=<контекст>',
+        ]), $result['message']);
 
         $result = (new FenomCheck($this->modx()))->run('img,introtext,note');
         self::assertTrue($result['success']);
