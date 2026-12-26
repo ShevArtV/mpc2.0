@@ -128,5 +128,7 @@ $check('строка против поля в списке', $field('t', [['fiel
 $check('строка против поля вне списка', $field('title')->against($row) === null);
 $check('две операции над строками', $row->against($row) === EditScope::HARD);
 
+require __DIR__ . '/previous.php';
+
 echo PHP_VERSION . ': ' . ($total - $failed) . " PASS, {$failed} FAIL\n";
 exit($failed ? 1 : 0);

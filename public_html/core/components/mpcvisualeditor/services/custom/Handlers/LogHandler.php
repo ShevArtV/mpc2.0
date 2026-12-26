@@ -124,22 +124,31 @@ class LogHandler extends WritingHandler
 
     private function revertField(array $request, ChangeLog $log, array $entry, Support\CheckedAddress $checked): array
     {
-        $current = (new CurrentValue($this->modx, $this->mpcve))->read($checked);
-        $res = $this->mpcve->writeField($checked->address, $entry['old_value']);
+        $values = new CurrentValue($this->modx, $this->mpcve);
+        $old = $values->restorable($checked, (string)$entry['old_value']);
+        if ($old === null) {
+            return $this->err('эта запись не откатывается: прежний текст в ней не сохранён, верните его вручную');
+        }
+        $isTv = $checked->address['type'] === 'tv';
+        $tvs = new EditableTv($this->modx);
+        if ($isTv && $tvs->holdsBinding($checked->address['fieldName'], $old)) {
+            return $this->deny('mpcve_err_tv_command');
+        }
+        $current = $values->read($checked);
+        $res = $this->mpcve->writeField($checked->address, $old);
         if (empty($res['success'])) {
             return $res;
         }
         $log->markReverted((int)$entry['id']);
         // Сам откат — новая запись, её тоже можно откатить.
-        $isBinding = $checked->address['type'] === 'tv'
-            && (new EditableTv($this->modx))->holdsBinding($checked->address['fieldName'], $current);
+        $isBinding = $isTv && $tvs->holdsBinding($checked->address['fieldName'], $current);
         $this->journal($request, [
             'resource_id' => $checked->address['resourceId'],
             'action'      => 'field',
             'section'     => (string)($checked->address['section'] ?? ''),
             'field'       => $checked->address['fieldName'],
             'old_value'   => $current,
-            'new_value'   => $entry['old_value'],
+            'new_value'   => $old,
             'revertable'  => $current !== null && !$isBinding ? 1 : 0,
         ], $checked->forJournal());
         return $this->ok('Откат выполнен');

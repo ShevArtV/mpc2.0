@@ -12,11 +12,13 @@ class CurrentValue
 {
     private \modX $modx;
     private Mpcve $mpcve;
+    private Dictionaries $dictionaries;
 
     public function __construct(\modX $modx, Mpcve $mpcve)
     {
         $this->modx = $modx;
         $this->mpcve = $mpcve;
+        $this->dictionaries = new Dictionaries($modx);
     }
 
     public function read(CheckedAddress $checked): ?string
@@ -42,10 +44,10 @@ class CurrentValue
         switch ($address['type']) {
             case 'rfield':
                 $page = $this->modx->getObject('modResource', $pageId);
-                return $page ? $this->asText((string)$page->get($name), TargetResolver::RESOURCE, $pageId) : null;
+                return $page ? $this->asText((string)$page->get($name), TargetResolver::RESOURCE, $pageId, [$name]) : null;
             case 'tv':
                 $tv = $this->modx->getObject('modTemplateVar', ['name' => $name]);
-                return $tv ? $this->asText((string)$tv->getValue($pageId), TargetResolver::RESOURCE, $pageId) : null;
+                return $tv ? $this->asText((string)$tv->getValue($pageId), TargetResolver::RESOURCE, $pageId, [$name]) : null;
             case 'lexicon':
                 return $this->lexicon($address);
             default:
@@ -73,71 +75,50 @@ class CurrentValue
         }
         $value = $res['data']['value'] ?? null;
         // Поля в секции ещё нет: до правки оно было пустым.
-        return $value === null ? '' : $this->asText($value, $level, $pageId);
+        return $value === null ? '' : $this->asText($value, $level, $pageId, self::names($address));
     }
 
     private function lexicon(array $address): ?string
     {
-        $culture = (string)\MpcServices\Handlers\Support\Culture::resolve($this->modx);
         $topics = NameList::fromOption($this->modx, 'mpc_arbitrary_lexicon_topics');
         $topic = (string)($address['topic'] ?? '');
-        $this->forgetCompiled($culture, $topic !== '' ? [$topic] : $topics);
+        $this->dictionaries->forgetCompiled($topic !== '' ? [$topic] : $topics);
         $found = (new \MpcServices\Handlers\ArbitraryLexiconResolver(
-            $this->corePath() . $this->lexiconPath(),
+            $this->dictionaries->path(),
             (string)\MpcServices\Handlers\Support\Culture::defaultLanguage($this->modx),
             $topics
-        ))->resolve($topic, (string)$address['key'], $culture);
+        ))->resolve($topic, (string)$address['key'], $this->dictionaries->culture());
         if ($found === null || !empty($found['fromDefault'])) {
             return null;
         }
-        $all = $this->dictionary($culture)->all((string)$found['topic']);
+        $all = $this->dictionaries->texts((string)$found['topic']);
         return isset($all[$address['key']]) ? (string)$all[$address['key']] : null;
     }
 
-    private function dictionary(string $culture): \MpcServices\Handlers\LexiconWriter
-    {
-        return new \MpcServices\Handlers\LexiconWriter($this->modx, [
-            'culture'              => $culture,
-            'corePath'             => $this->corePath(),
-            'lexiconPath'          => $this->lexiconPath(),
-            'lexiconFilenameField' => (string)$this->modx->getOption('mpc_lexicon_filename_field', null, 'id'),
-            'allowedTags'          => explode(',', (string)$this->modx->getOption('mpc_allowed_tags', null, '')),
-            'allowModxTags'        => (bool)$this->modx->getOption('mpc_allow_modx_tags', null, false),
-        ]);
-    }
-
-    private function corePath(): string
-    {
-        return (string)$this->modx->getOption('core_path', null, MODX_CORE_PATH);
-    }
-
-    private function lexiconPath(): string
-    {
-        return (string)$this->modx->getOption(
-            'mpc_lexicon_path',
-            null,
-            'components/migxpageconfigurator/lexicon/'
-        );
-    }
-
     /**
-     * Словарь — PHP-файл, и opcache ещё пару секунд после правки отдаёт прежний текст.
-     * При правках подряд в журнал попало бы устаревшее значение.
-     *
-     * @param string[] $names
+     * Прежнее значение из журнала — таким, каким его можно записать обратно. До 1.2.16 вместо
+     * текста, унаследованного от типа или page-types, в журнал попадал ключ: берём текст,
+     * который виден без собственной правки. null — текста нет, откат стёр бы нынешний.
      */
-    private function forgetCompiled(string $culture, array $names): void
+    public function restorable(CheckedAddress $checked, string $old): ?string
     {
-        if (!function_exists('opcache_invalidate')) {
-            return;
+        if ($checked->address['type'] === 'lexicon') {
+            return $old;
         }
-        $dir = rtrim($this->corePath(), '/') . '/' . trim($this->lexiconPath(), '/') . '/' . basename($culture) . '/';
-        foreach ($names as $name) {
-            $file = $dir . basename((string)$name) . '.inc.php';
-            if (is_file($file)) {
-                @opcache_invalidate($file, true);
-            }
+        try {
+            $texts = $this->texts($checked->target->level, (int)$checked->address['resourceId'], $checked->target->resourceId);
+        } catch (\Throwable $e) {
+            $this->mpcve->logger->warning('previous value: ' . $e->getMessage(), [], 'changelog');
+            return null;
         }
+        $value = $texts === null ? $old : $texts->resolve($old, self::names($checked->address));
+        return $value === null ? null : (string)$value;
+    }
+
+    /** @return string[] */
+    private static function names(array $address): array
+    {
+        return [(string)($address['parentField'] ?? ''), (string)$address['fieldName']];
     }
 
     /**
@@ -145,37 +126,35 @@ class CurrentValue
      * в том числе внутри строк списка.
      *
      * @param mixed $value
-     * @return mixed
+     * @param string[] $fields
+     * @return mixed null — текст ключа не найден
      */
-    private function asText($value, string $level, int $pageId)
+    private function asText($value, string $level, int $pageId, array $fields)
     {
-        if ($this->modx->getOption('mpc_use_lexicons', null, false)) {
-            $target = (new TargetResolver($this->modx, $this->mpcve))->at($level, $pageId);
-            $culture = (string)\MpcServices\Handlers\Support\Culture::resolve($this->modx);
-            if ($target !== null) {
-                $this->forgetCompiled($culture, [$this->dictionary($culture)->identifier($target->resourceId)]);
-            }
-        }
-        $map = $this->mpcve->readLexicons($level, $pageId);
-        return $map ? $this->replaceKeys($value, $map) : $value;
+        $texts = $this->texts($level, $pageId);
+        return $texts === null ? $value : $texts->resolve($value, $fields);
     }
 
-    /** @return mixed */
-    private function replaceKeys($value, array $map)
+    /**
+     * Тексты, которые видит уровень: page-types, затем тип, затем сама страница — как при
+     * выводе. null — лексиконы выключены, в полях лежат сами тексты.
+     */
+    private function texts(string $level, int $pageId, int $exceptId = 0): ?KeyTexts
     {
-        if (is_array($value)) {
-            foreach ($value as $k => $item) {
-                $value[$k] = $this->replaceKeys($item, $map);
+        if (!$this->modx->getOption('mpc_use_lexicons', null, false)) {
+            return null;
+        }
+        $targets = new TargetResolver($this->modx, $this->mpcve);
+        $found = [];
+        foreach ([TargetResolver::GLOBAL_LEVEL, TargetResolver::TYPE, TargetResolver::RESOURCE] as $current) {
+            $target = $targets->at($current, $pageId);
+            if ($target !== null && $target->resourceId !== $exceptId) {
+                $found[] = $this->dictionaries->textsOfPage($target->resourceId);
             }
-            return $value;
+            if ($current === $level) {
+                break;
+            }
         }
-        if (!is_string($value)) {
-            return $value;
-        }
-        if (isset($map[$value])) {
-            return $map[$value];
-        }
-        $rows = $value !== '' && $value[0] === '[' ? json_decode($value, true) : null;
-        return is_array($rows) ? json_encode($this->replaceKeys($rows, $map), JSON_UNESCAPED_UNICODE) : $value;
+        return new KeyTexts($found);
     }
 }
