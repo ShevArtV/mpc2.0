@@ -193,6 +193,10 @@ if (method_exists($now, 'restorable')) {
     $check('откат старых записей', false);
 }
 
+$seen = (string)shell_exec(PHP_BINARY . ' -d opcache.enable=1 -d opcache.enable_cli=1 -d opcache.revalidate_freq=600'
+    . ' -d opcache.file_update_protection=0 ' . escapeshellarg(__DIR__ . '/opcache.php') . ' ' . escapeshellarg($dir) . ' 2>&1');
+$check('словарь после правки: не байт-код прежнего (' . $seen . ')', in_array($seen, ['первый/второй/третий/третий', 'opcache выключен'], true));
+
 require __DIR__ . '/revert.php';
 
 array_map('unlink', glob($dir . 'lex/en/*'));
