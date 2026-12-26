@@ -24,7 +24,7 @@ $dictionary = static function (int $id, array $texts) use ($dir) {
     file_put_contents($dir . "lex/en/{$id}.inc.php", '<?php $_lang = ' . var_export($texts, true) . ';');
 };
 
-$previous = static function (array $config, array $options = []) use ($dir): CurrentValue {
+$core = static function (array $config, array $options = []) use ($dir): array {
     $modx = new class ($options + ['core_path' => $dir, 'mpc_lexicon_path' => 'lex/', 'mpc_use_lexicons' => 1,
         'cultureKey' => 'en', 'mpc_set_language_on_request' => 0]) extends \modX {
         private array $options;
@@ -40,6 +40,11 @@ $previous = static function (array $config, array $options = []) use ($dir): Cur
             return $this->options[$key] ?? $default;
         }
 
+        public function lexicon($key, $params = [])
+        {
+            return $key;
+        }
+
         public function invokeEvent($name, $params = [])
         {
             return [];
@@ -51,10 +56,11 @@ $previous = static function (array $config, array $options = []) use ($dir): Cur
 
         public function getObject($class, $id = null)
         {
-            return new class {
+            return new class ('text') extends \modTemplateVar {
                 public function get($field)
                 {
-                    return ['pagetitle' => 'mpc_resource_pagetitle', 'longtitle' => 'Обычный заголовок'][$field] ?? '';
+                    return ['pagetitle' => 'mpc_resource_pagetitle', 'longtitle' => 'Обычный заголовок',
+                        'introtext' => 'mpc_resource_introtext'][$field] ?? '';
                 }
 
                 public function getValue($id)
@@ -92,6 +98,7 @@ $previous = static function (array $config, array $options = []) use ($dir): Cur
         }
     };
     $mpcve = new class ($modx, $config) extends Mpcve {
+        public ?string $written = null;
         private array $sections;
         private \modX $core;
 
@@ -107,6 +114,12 @@ $previous = static function (array $config, array $options = []) use ($dir): Cur
             return ['success' => true, 'data' => ['config' => $this->sections]];
         }
 
+        public function writeField(array $address, $value): array
+        {
+            $this->written = $value;
+            return ['success' => true];
+        }
+
         public function readLexicons(string $level, int $resourceId): array
         {
             $file = $this->core->getOption('core_path') . 'lex/en/'
@@ -118,7 +131,10 @@ $previous = static function (array $config, array $options = []) use ($dir): Cur
             return $_lang;
         }
     };
-    return new CurrentValue($modx, $mpcve);
+    return [$modx, $mpcve];
+};
+$previous = static function (array $config, array $options = []) use ($core): CurrentValue {
+    return new CurrentValue(...$core($config, $options));
 };
 $at = static function (string $field, array $more = [], string $level = 'resource'): CheckedAddress {
     return new CheckedAddress(
@@ -135,7 +151,8 @@ $dictionary(2, ['hero_title' => 'Типовой', 'hero_sub' => 'Подзаго�
 $dictionary(5, ['hero_title' => 'Свой', 'hero_text' => 'hero_text', 'mpc_resource_pagetitle' => 'Страница']);
 $fields = ['title' => 'hero_title', 'text' => 'hero_text', 'sub' => 'hero_sub', 'lost' => 'hero_lost', 'plain' => 'Просто текст',
     'color' => 'dark_blue', 'list' => '[{"MIGX_id":"1","name":"hero_list_1_name_1","class":"big_box"}]',
-    'photo' => '[{"src":"img/hero_photo.jpg","alt":"hero_photo_alt"}]', 'bad' => '[{"src":"hero_bad","alt":""}]'];
+    'photo' => '[{"src":"img/hero_photo.jpg","alt":"hero_photo_alt"}]', 'bad' => '[{"src":"hero_bad","alt":""}]',
+    'rows' => '[{"MIGX_id":"1","name":"hero_rows_1_name"}]', 'count' => 5, 'object' => '{"name":"hero_list_1_name_1"}'];
 $now = $previous($hero($fields));
 
 $check('прежнее: свой словарь важнее общих', $now->read($at('title')) === 'Свой');
@@ -149,8 +166,12 @@ $check('прежнее: обычный текст', $now->read($at('plain')) ===
 $check('прежнее: код с подчёркиванием — не ключ', $now->read($at('color')) === 'dark_blue');
 $check('прежнее: поля ещё нет', $now->read($at('new')) === '');
 $check('прежнее: список', $now->read($at('list')) === '[{"MIGX_id":"1","name":"Строка","class":"big_box"}]');
+$check('прежнее: в строке списка ключ без текста', $now->read($at('rows')) === null);
+$check('прежнее: число', $now->read($at('count')) === '5');
+$check('прежнее: запись вместо списка', $now->read($at('object')) === '{"name":"Строка"}');
 $check('прежнее: картинка', json_decode((string)$now->read($at('photo')), true) === [['src' => 'img/hero_photo.jpg', 'alt' => 'Подпись']]);
 $check('прежнее: поле страницы', $now->read($at('pagetitle', ['type' => 'rfield'])) === 'Страница');
+$check('прежнее: поле страницы, ключ без текста', $now->read($at('introtext', ['type' => 'rfield'])) === null);
 $check('прежнее: поле страницы без словаря', $now->read($at('longtitle', ['type' => 'rfield'])) === 'Обычный заголовок');
 $check('прежнее: TV без текста — не откатывается', $now->read($at('promo', ['type' => 'tv'])) === null);
 $check('прежнее: лексиконы выключены', $previous($hero($fields), ['mpc_use_lexicons' => 0])->read($at('title')) === 'hero_title');
@@ -171,6 +192,8 @@ if (method_exists($now, 'restorable')) {
 } else {
     $check('откат старых записей', false);
 }
+
+require __DIR__ . '/revert.php';
 
 array_map('unlink', glob($dir . 'lex/en/*'));
 array_map('rmdir', [$dir . 'lex/en', $dir . 'lex', $dir]);
