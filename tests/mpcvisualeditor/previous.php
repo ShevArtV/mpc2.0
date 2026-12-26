@@ -37,7 +37,11 @@ $core = static function (array $config, array $options = []) use ($dir): array {
 
         public function getOption($key, $options = null, $default = null)
         {
-            return $this->options[$key] ?? $default;
+            $value = $this->options[$key] ?? $default;
+            if ($value instanceof \Throwable) {
+                throw $value;
+            }
+            return $value;
         }
 
         public function lexicon($key, $params = [])
@@ -189,6 +193,8 @@ if (method_exists($now, 'restorable')) {
         $now->restorable($at('img', ['parentField' => 'cards', 'idx' => 1]), '[{"src":"hero_cards_1"}]') === null);
     $check('откат: словарь отдаётся как есть', $now->restorable($at('some_key', ['type' => 'lexicon']), 'x_some_key') === 'x_some_key');
     $check('откат: лексиконы выключены', $previous([], ['mpc_use_lexicons' => 0])->restorable($at('title'), 'hero_title') === 'hero_title');
+    $check('откат: словари не прочитаны — отказ',
+        $previous([], ['mpc_use_lexicons' => new \RuntimeException('нет базы')])->restorable($at('title'), 'hero_title') === null);
 } else {
     $check('откат старых записей', false);
 }
