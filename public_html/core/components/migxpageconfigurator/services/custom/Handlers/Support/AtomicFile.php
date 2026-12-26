@@ -21,6 +21,10 @@ final class AtomicFile
             @unlink($temp);
             return false;
         }
+        if (substr($target, -4) === '.php') {
+            // Иначе сборка кэша сразу после записи возьмёт прежний байт-код и сохранит старые значения.
+            \MpcServices\Handlers\Lexicon\LexiconStore::forgetCompiled($target);
+        }
         return true;
     }
 }

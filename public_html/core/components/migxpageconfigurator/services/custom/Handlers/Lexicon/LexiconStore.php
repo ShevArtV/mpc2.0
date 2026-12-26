@@ -48,7 +48,8 @@ class LexiconStore
     /**
      * Чтение перед записью обязано видеть файл с диска: opcache сверяет дату
      * файла не чаще opcache.revalidate_freq и до этого отдаёт прежнюю версию —
-     * соседняя правка была бы затёрта.
+     * соседняя правка была бы затёрта. После записи — то же: иначе кэш
+     * словарей соберётся из прежней версии и останется таким до сброса.
      */
     public static function forgetCompiled(string $path): void
     {
@@ -343,6 +344,8 @@ class LexiconStore
             return false;
         }
         @chmod($path, 0664);
+        // Кэш словарей соберут сразу после записи — он не должен взять прежний байт-код.
+        self::forgetCompiled($path);
         return true;
     }
 
