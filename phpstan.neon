@@ -11,6 +11,7 @@ parameters:
         - public_html/core/components/migxpageconfigurator/controllers
         - public_html/core/components/migxpageconfigurator/services/exclude_lexicons.inc.php
         - public_html/assets/components/migxpageconfigurator
+        - public_html/core/components/mpcvisualeditor/services/custom
         - public_html/_build/resolvers
         - public_html/_build/elements
     excludePaths:

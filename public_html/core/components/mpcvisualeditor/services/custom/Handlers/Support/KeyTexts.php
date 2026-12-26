@@ -32,7 +32,7 @@ class KeyTexts
     public function resolve($value, array $fields)
     {
         try {
-            return $this->replace($value, array_filter($fields, 'strlen'));
+            return $this->replace($value, array_filter($fields, static fn(string $field): bool => $field !== ''));
         } catch (\OutOfBoundsException $e) {
             return null;
         }
