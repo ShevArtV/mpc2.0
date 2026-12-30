@@ -24,6 +24,8 @@ class SectionFields
     public function __construct(\modX $modx)
     {
         $this->modx = $modx;
+        // Без этого migxConfig для xPDO не существует, если migx никто не подключил раньше.
+        $modx->addPackage('migx', $modx->getOption('core_path') . 'components/migx/model/');
     }
 
     /**

@@ -112,9 +112,22 @@ class SiteStub extends ModxStub
         };
     }
 
+    /** @var string[] подключённые пакеты xPDO */
+    public array $packages = [];
+
+    public function addPackage(string $name, string $path, ?string $tablePrefix = null): bool
+    {
+        $this->packages[] = $name;
+        return true;
+    }
+
     public function getObject(string $class, $conditions = null): ?object
     {
         if ($class === 'migxConfig') {
+            // Как в xPDO: пока пакет migx не подключён, класса нет.
+            if (!in_array('migx', $this->packages, true)) {
+                return null;
+            }
             $tabs = $this->schemas[$conditions['name']] ?? null;
             return $tabs === null ? null : new ModxObjectStub($class, ['formtabs' => json_encode($tabs)]);
         }
