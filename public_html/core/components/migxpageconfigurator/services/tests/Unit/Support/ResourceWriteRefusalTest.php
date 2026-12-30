@@ -178,7 +178,7 @@ class ResourceWriteRefusalTest extends ResourceWriteCase
     public function testFailedSaveReturnsLexicon(): void
     {
         $this->lexicon->write('ru', '50', ['old' => 'Своё']);
-        $this->site->brokenStorage = true;
+        $this->site->database = static fn(): bool => false;
         $this->assertRefused('storage', fn() => $this->field());
         $this->site->config['mpc_use_lexicons'] = $this->site->_systemConfig['mpc_use_lexicons'] = false;
         $this->assertRefused('storage', fn() => $this->field());

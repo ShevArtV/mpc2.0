@@ -305,6 +305,13 @@ return [
         'value' => true,
         'area' => 'mpc_lexicons',
     ],
+    // Сколько секунд resource/fieldsave и resource/rowop ждут, пока страницу допишет
+    // редактор или другой вызов. 0 — не ждать, сразу отказ.
+    'mpc_write_lock_wait' => [
+        'xtype' => 'numberfield',
+        'value' => '10',
+        'area' => 'mpc_general',
+    ],
     // База манифестов mpc CLI (относительно папки core/ или абсолют). Читается
     // ManifestLoader::baseDir (env MPC_MANIFESTS_PATH > эта настройка > дефолт).
     'mpc_manifests_path' => [

@@ -146,7 +146,7 @@ class ResourceWriteKeyTest extends ResourceWriteCase
         $this->lexicon->write('ru', '50', ['info_title' => 'Свой']);
         chmod($this->core . 'lexicon/ru', 0555);
         try {
-            $this->assertRefused('failed', fn() => $this->field(['fieldName' => 'cards', 'value' => [['name' => 'Имя']]]));
+            $this->assertRefused('storage', fn() => $this->field(['fieldName' => 'cards', 'value' => [['name' => 'Имя']]]));
         } finally {
             chmod($this->core . 'lexicon/ru', 0755);
         }

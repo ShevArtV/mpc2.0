@@ -78,7 +78,7 @@ class PageText
             return $value;
         }
         if (!$this->writer->set($this->ident, $key, $value)) {
-            throw new WriteRefused('failed', ['reason' => 'failed to write lexicon entry']);
+            throw new WriteRefused('storage');
         }
         return $key;
     }

@@ -25,7 +25,18 @@ class SiteStub extends ModxStub
     public bool $lockBusy = false;
     public array $locks = [];
     public array $refreshed = [];
-    public bool $brokenStorage = false;
+    /** @var array<int,string> mpc_config в базе; объект страницы может помнить другое */
+    public array $stored = [];
+    /** @var (callable(int,string,int): (bool|string))|null запись TV: true — принята, false — отклонена, строка — сохранено это */
+    public $database = null;
+    /** Сколько раз писали TV */
+    public int $writes = 0;
+    /** Сколько раз читали TV запросом */
+    public int $reads = 0;
+    /** Базу нельзя прочитать */
+    public bool $readDown = false;
+    /** @var array[] адреса, о которых сообщило событие mpcOnFieldSave */
+    public array $saved = [];
     /** Запрос очереди не выполняется */
     public bool $lockDown = false;
 
@@ -62,9 +73,10 @@ class SiteStub extends ModxStub
     /** @param array|string $config секции или сырой текст поля */
     public function page(int $id, int $parent, int $template, $config, string $context = 'web'): void
     {
+        $this->stored[$id] = is_string($config) ? $config : json_encode($config, JSON_UNESCAPED_UNICODE);
         $this->pages[$id] = new class($this, [
             'id' => $id, 'parent' => $parent, 'template' => $template, 'context_key' => $context,
-            'tv_mpc_config' => is_string($config) ? $config : json_encode($config, JSON_UNESCAPED_UNICODE),
+            'tv_mpc_config' => $this->stored[$id],
         ]) extends ModxObjectStub {
             private SiteStub $site;
 
@@ -76,7 +88,13 @@ class SiteStub extends ModxStub
 
             public function setTVValue(string $tvName, $value): bool
             {
-                return !$this->site->brokenStorage && parent::setTVValue($tvName, $value);
+                // Как в MODX 2: отказ базы не виден ни в ответе, ни в самом объекте.
+                $id = (int)$this->get('id');
+                $answer = $this->site->database ? ($this->site->database)($id, $value, ++$this->site->writes) : true;
+                if ($answer !== false) {
+                    $this->site->stored[$id] = is_string($answer) ? $answer : $value;
+                }
+                return parent::setTVValue($tvName, $value);
             }
 
             public function checkPolicy($name): bool
@@ -94,7 +112,15 @@ class SiteStub extends ModxStub
 
     public function raw(int $id): string
     {
-        return (string)$this->pages[$id]->getTVValue('mpc_config');
+        return $this->stored[$id];
+    }
+
+    public function invokeEvent(string $name, array $params = []): void
+    {
+        if ($name === 'mpcOnFieldSave') {
+            $this->saved[] = $params['address'];
+        }
+        parent::invokeEvent($name, $params);
     }
 
     public function getOption(string $key, $default = null, $defaultValue = null)
@@ -165,6 +191,9 @@ class SiteStub extends ModxStub
             public function execute(array $params): bool
             {
                 $this->param = $params[0];
+                if (strpos($this->sql, 'default_text') !== false) {
+                    return !$this->site->readDown;
+                }
                 return !$this->site->lockDown || strpos($this->sql, '_LOCK(') === false;
             }
             public function closeCursor(): bool { $this->site->closed++; return true; }
@@ -173,6 +202,10 @@ class SiteStub extends ModxStub
                 if (strpos($this->sql, '_LOCK(') !== false) {
                     $this->site->locks[] = $this->sql . ' ' . $this->param;
                     return $this->site->lockBusy ? '0' : '1';
+                }
+                if (strpos($this->sql, 'default_text') !== false) {
+                    $this->site->reads++;
+                    return $this->site->stored[(int)$this->param] ?? false;
                 }
                 $page = $this->site->pages[(int)$this->param] ?? null;
                 return $page ? $page->get('context_key') : false;
