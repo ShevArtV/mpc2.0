@@ -382,8 +382,18 @@ $modx->runProcessor('resource/rowop', ['id' => 50, 'section' => 'faq', 'parentFi
     <li><em>fieldName</em> — имя поля</li>
     <li><em>value</em> — значение; для таблицы — список строк (массив или JSON). Перезапись таблицы целиком заменяет все её строки</li>
     <li><em>parentField</em> и <em>idx</em> — таблица и номер строки с нуля, если поле лежит в строке; указываются вместе</li>
-    <li><em>path</em> — путь к строке вложенной таблицы вместо parentField и idx: <code>[{"field":"tabs","idx":0},{"field":"items","idx":2}]</code></li>
+    <li><em>path</em> — путь к строке вложенной таблицы вместо parentField и idx: <code>[{"field":"tabs","idx":0},{"field":"items","idx":2}]</code>. Прислать и path, и parentField или idx нельзя — будет отказ</li>
 </ul>
+Картинка, видео и аудио — таблица из одной строки. Её можно записать целиком или поменять одно поле:
+<pre><code>// картинка целиком: поля, которых нет в value, станут пустыми
+$modx->runProcessor('resource/fieldsave', ['id' => 50, 'section' => 'hero', 'fieldName' => 'img',
+    'value' => [['src' => '/assets/one.jpg', 'alt' => 'Вид из окна', 'width' => '640', 'height' => '480']]], $path);
+// только файл, подпись и размеры прежние
+$modx->runProcessor('resource/fieldsave', ['id' => 50, 'section' => 'hero', 'parentField' => 'img', 'idx' => 0,
+    'fieldName' => 'src', 'value' => '/assets/one.jpg'], $path);
+// картинка внутри picture в первой строке таблицы slides
+$modx->runProcessor('resource/fieldsave', ['id' => 50, 'section' => 'hero', 'fieldName' => 'src', 'value' => '/assets/one.jpg',
+    'path' => [['field' => 'slides', 'idx' => 0], ['field' => 'picture', 'idx' => 0], ['field' => 'img', 'idx' => 0]]], $path);</code></pre>
 <em>resource/rowop</em> — строки таблицы:
 <ul>
     <li><em>id</em>, <em>section</em> — как выше; <em>parentField</em> — имя таблицы; <em>path</em> — путь к строке, внутри которой она лежит</li>
@@ -394,6 +404,7 @@ $modx->runProcessor('resource/rowop', ['id' => 50, 'section' => 'faq', 'parentFi
 Что учесть:
 <ul>
     <li>язык и настройки берутся из контекста страницы, а не админки; пишется словарь только этого языка</li>
+    <li>присылайте само значение, а не ключ словаря. Куда его положить, решает процессор: в словарь — если шаблон выводит поле через словарь (по <em>mpc_translated_content</em>, исключениям и нарезанному шаблону секции), иначе прямо в секцию. Адрес картинки попадёт в словарь только при переводимых картинках (<em>image</em>), размеры — никогда. Если у поля уже есть ключ, обновится его значение</li>
     <li>скопированная секция становится собственной: правки типа и статической страницы в неё больше не приходят</li>
     <li>служебные поля секции (<em>is_static</em>, <em>section_name</em>, <em>lexicon_prefix</em>, <em>file_name</em>, <em>MIGX_formname</em> и подобные) закрыты</li>
     <li>в журнал визуального редактора эти правки не попадают, отменить их кнопкой редактора нельзя: исправляйте новой записью</li>

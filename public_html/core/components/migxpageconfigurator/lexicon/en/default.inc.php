@@ -220,6 +220,7 @@ $_lang['mpc_write_err_section'] = 'Neither the page nor its type has section "[[
 $_lang['mpc_write_err_param'] = 'Parameter [[+param]] is missing or invalid.';
 $_lang['mpc_write_err_index'] = '[[+param]] is a row number: an integer starting from zero.';
 $_lang['mpc_write_err_row_address'] = 'A row field needs both parentField (table) and idx (row number). For a field of the section itself pass neither.';
+$_lang['mpc_write_err_two_addresses'] = 'The address is given twice: path and parentField with idx. For a field in a nested table keep only path, for a row of an ordinary table keep only parentField and idx.';
 $_lang['mpc_write_err_op'] = 'op must be one of: add, delete, move.';
 $_lang['mpc_write_err_path'] = 'path is a list of steps like [{"field":"table","idx":0}].';
 $_lang['mpc_write_err_no_schema'] = 'No field description "[[+config]]". Re-cut the page template and retry.';

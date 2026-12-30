@@ -44,7 +44,7 @@ class SectionFields
         if ($value === null) {
             throw new WriteRefused('param', ['param' => 'value']);
         }
-        if ($this->isTable($field)) {
+        if (self::isTable($field)) {
             $this->checkRows((string)($field['configs'] ?? ''), $value, [$row[$name] ?? null], $name);
         } elseif (is_array($value)) {
             throw new WriteRefused('not_text', ['field' => $name]);
@@ -73,7 +73,7 @@ class SectionFields
     /** @return array{0:string,1:array} схема и данные строки, в которой лежит поле */
     private function descend(array $section, array $path): array
     {
-        $config = (string)(($section['MIGX_formname'] ?? '') ?: ($section['section_name'] ?? ''));
+        $config = self::config($section);
         $row = $section;
         foreach ($path as $depth => $step) {
             $name = $step['field'];
@@ -83,6 +83,12 @@ class SectionFields
             $config = (string)($field['configs'] ?? '');
         }
         return [$config, $row];
+    }
+
+    /** Имя схемы секции. */
+    public static function config(array $section): string
+    {
+        return (string)(($section['MIGX_formname'] ?? '') ?: ($section['section_name'] ?? ''));
     }
 
     private function row(array $rows, int $idx, string $table): array
@@ -110,14 +116,14 @@ class SectionFields
         return $fields[$name];
     }
 
-    private function isTable(array $field): bool
+    public static function isTable(array $field): bool
     {
         return ($field['inputTVtype'] ?? '') === 'migx';
     }
 
     private function table(array $field, string $name): void
     {
-        if (!$this->isTable($field)) {
+        if (!self::isTable($field)) {
             throw new WriteRefused('not_table', ['field' => $name]);
         }
     }
@@ -164,7 +170,7 @@ class SectionFields
                         'fields' => implode(', ', array_keys($fields)),
                     ]);
                 }
-                if ($this->isTable($fields[$key])) {
+                if (self::isTable($fields[$key])) {
                     $this->checkRows((string)($fields[$key]['configs'] ?? ''), $cell, $known[$key] ?? [], $name . '.' . $key);
                 } elseif (is_array($cell)) {
                     throw new WriteRefused('not_text', ['field' => $name . '.' . $key]);
@@ -173,8 +179,8 @@ class SectionFields
         }
     }
 
-    /** @return array<string,array> */
-    private function fields(string $config): array
+    /** @return array<string,array> поля схемы по именам */
+    public function fields(string $config): array
     {
         return self::named(array_merge([], ...array_map(
             static fn(array $tab): array => self::decode($tab['fields'] ?? []) ?? [],
@@ -224,7 +230,7 @@ class SectionFields
     }
 
     /** @param mixed $value */
-    private static function decode($value): ?array
+    public static function decode($value): ?array
     {
         $value = is_string($value) ? json_decode($value, true) : $value;
         return is_array($value) ? $value : null;

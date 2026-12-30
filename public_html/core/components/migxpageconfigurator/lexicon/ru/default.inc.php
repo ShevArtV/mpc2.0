@@ -220,6 +220,7 @@ $_lang['mpc_write_err_section'] = 'Секции «[[+section]]» нет ни у 
 $_lang['mpc_write_err_param'] = 'Не задан или неверен параметр [[+param]].';
 $_lang['mpc_write_err_index'] = '[[+param]] — номер строки: целое число от нуля.';
 $_lang['mpc_write_err_row_address'] = 'Для поля строки нужны оба параметра: parentField (таблица) и idx (номер строки). Для поля самой секции не указывайте ни одного.';
+$_lang['mpc_write_err_two_addresses'] = 'Адрес указан дважды: path и parentField с idx. Для поля во вложенной таблице оставьте только path, для строки обычной таблицы — только parentField и idx.';
 $_lang['mpc_write_err_op'] = 'op — одно из значений: add, delete, move.';
 $_lang['mpc_write_err_path'] = 'path — список шагов вида [{"field":"таблица","idx":0}].';
 $_lang['mpc_write_err_no_schema'] = 'Нет описания полей «[[+config]]». Перенарежьте шаблон страницы и повторите.';
