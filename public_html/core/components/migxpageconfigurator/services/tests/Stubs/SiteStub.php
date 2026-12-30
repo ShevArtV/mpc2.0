@@ -26,6 +26,8 @@ class SiteStub extends ModxStub
     public array $locks = [];
     public array $refreshed = [];
     public bool $brokenStorage = false;
+    /** Запрос очереди не выполняется */
+    public bool $lockDown = false;
 
     public function __construct(string $core, array $settings = [])
     {
@@ -113,12 +115,14 @@ class SiteStub extends ModxStub
         };
     }
 
-    /** @var string[] подключённые пакеты xPDO */
+    /** @var array<string,string> подключённые пакеты xPDO => путь к модели */
     public array $packages = [];
+    /** Сколько запросов очереди закрыто */
+    public int $closed = 0;
 
     public function addPackage(string $name, string $path, ?string $tablePrefix = null): bool
     {
-        $this->packages[] = $name;
+        $this->packages[$name] = $path;
         return true;
     }
 
@@ -126,7 +130,7 @@ class SiteStub extends ModxStub
     {
         if ($class === 'migxConfig') {
             // Как в xPDO: пока пакет migx не подключён, класса нет.
-            if (!in_array('migx', $this->packages, true)) {
+            if (!isset($this->packages['migx'])) {
                 return null;
             }
             $tabs = $this->schemas[$conditions['name']] ?? null;
@@ -158,8 +162,12 @@ class SiteStub extends ModxStub
             private string $sql;
             private $param;
             public function __construct(SiteStub $site, string $sql) { $this->site = $site; $this->sql = $sql; }
-            public function execute(array $params): bool { $this->param = $params[0]; return true; }
-            public function closeCursor(): bool { return true; }
+            public function execute(array $params): bool
+            {
+                $this->param = $params[0];
+                return !$this->site->lockDown || strpos($this->sql, '_LOCK(') === false;
+            }
+            public function closeCursor(): bool { $this->site->closed++; return true; }
             public function fetchColumn()
             {
                 if (strpos($this->sql, '_LOCK(') !== false) {
