@@ -16,7 +16,7 @@ if (!defined('PKG_NAME')) {
 return [
     'name' => 'MigxPageConfigurator',
     'name_lower' => 'migxpageconfigurator',
-    'version' => '2.6.23',
+    'version' => '2.6.24',
     'release' => 'pl',
     // Install package to site right after build
     'install' => false,

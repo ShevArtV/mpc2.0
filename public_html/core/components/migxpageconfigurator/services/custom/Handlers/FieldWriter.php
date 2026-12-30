@@ -513,7 +513,8 @@ class FieldWriter
 
         // Запись процессором: ключа ещё нет — решает вывод в шаблоне, см. PageText.
         if (!empty($address['isolate'])
-            && (!is_string($current) || !$writer->has($ident, $current) || $this->lexiconManager()->isExcluded($current))) {
+            && (!is_string($current) || !$writer->has($ident, $current) || $this->lexiconManager()->isExcluded($current)
+                || Support\PageText::sharesKey($configJson, (string)$address['section'], $current))) {
             $text = new Support\PageText($this->modx, $this->lexiconManager(), $writer, $ident);
             return ['value' => $text->store($configJson, $address, $this->addressPath($address), $current, $value)];
         }

@@ -21,6 +21,8 @@ class PageText
     private LexiconWriter $writer;
     private string $ident;
     private SectionTemplate $template;
+    private array $section = [];
+    private PageKeys $keys;
     private string $prefix = '';
     /** @var array<string,true> ключи, которые прислали в самом значении */
     private array $sent = [];
@@ -42,7 +44,9 @@ class PageText
      */
     public function store(string $configJson, array $address, array $path, $current, $value)
     {
-        $section = $this->section($configJson, (string)$address['section']);
+        $section = $this->section = self::section($configJson, (string)$address['section']);
+        // И присланное: в нём может быть ключ, которого на странице уже нет.
+        $this->keys = new PageKeys([SectionFields::decode($configJson), $value]);
         $this->template = new SectionTemplate($this->modx, $section);
         $this->prefix = (string)($section['lexicon_prefix'] ?? '');
         $this->manager->setContext($this->prefix, false);
@@ -73,7 +77,8 @@ class PageText
         }
         $key = is_string($current) && $current !== '' && !isset($this->sent[$current])
             && $this->writer->has($this->ident, $current) && !$this->manager->isExcluded($current)
-            ? $current : $this->newKey($steps, $field, $name);
+            && !PageKeys::shared($this->section, $current)
+            ? $current : $this->newKey($steps, $field, $name, $current);
         if ($key === '') {
             return $value;
         }
@@ -107,8 +112,12 @@ class PageText
         return is_array($value) ? $rows : json_encode($rows, JSON_UNESCAPED_UNICODE);
     }
 
-    /** Ключ для поля, у которого его ещё нет; '' — поле выводится без словаря. */
-    private function newKey(array $steps, array $field, string $name): string
+    /**
+     * Ключ для поля, у которого его ещё нет; '' — поле выводится без словаря.
+     *
+     * @param mixed $current
+     */
+    private function newKey(array $steps, array $field, string $name, $current): string
     {
         $media = MediaText::rule($steps, $name);
         if ($media === false || !$this->isText($media ?? $this->plainRule($steps, $field, $name))) {
@@ -117,9 +126,7 @@ class PageText
         $key = $media === null
             ? LexiconKeyHelper::getLexiconKeyForPath($this->prefix, $steps, $name)
             : $this->mediaKey($media, $steps, $name);
-        while (isset($this->sent[$key])) {
-            $key .= '_1';
-        }
+        $key = $key === '' ? '' : $this->keys->take($key, $current);
         return $this->manager->isExcluded($key) ? '' : $key;
     }
 
@@ -155,7 +162,13 @@ class PageText
             : LexiconKeyHelper::getLexiconKeyForPath($this->prefix, array_slice($steps, 0, $media['lead']), $media['name']);
     }
 
-    private function section(string $configJson, string $name): array
+    /** На ключ в поле ссылается и другое поле этой секции. */
+    public static function sharesKey(string $configJson, string $section, string $key): bool
+    {
+        return PageKeys::shared(self::section($configJson, $section), $key);
+    }
+
+    private static function section(string $configJson, string $name): array
     {
         foreach (json_decode($configJson, true) ?: [] as $section) {
             if (is_array($section) && in_array($name, [$section['section_name'] ?? null, $section['MIGX_formname'] ?? null], true)) {
