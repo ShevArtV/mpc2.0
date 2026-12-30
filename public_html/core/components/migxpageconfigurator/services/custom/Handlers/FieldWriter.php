@@ -52,6 +52,11 @@ class FieldWriter
     /** Кэш: имя поля mpc_base → inputTVtype (для content-type config-полей). */
     private ?array $baseInputTypes = null;
 
+    private ?Support\SectionIsolation $isolationInstance = null;
+
+    /** @var callable|null см. {@see Support\SectionIsolation} */
+    private $cascade;
+
     public function __construct(\modX $modx, array $properties = [])
     {
         $this->modx = $modx;
@@ -76,7 +81,7 @@ class FieldWriter
         // cultureKey текущего контекста, а cookie mpc_lang учитывается, только
         // если mpc её реально применяет и значение разрешено в контексте.
         // См. {@see \MpcServices\Handlers\Support\Culture}.
-        $culture = Support\Culture::resolve($this->modx);
+        $culture = $properties['culture'] ?? Support\Culture::resolve($this->modx);
         $this->lexProps = [
             'culture'              => $culture,
             'corePath'             => (string)$this->modx->getOption('core_path', null, ''),
@@ -102,6 +107,7 @@ class FieldWriter
                 $this->modx->log(\modX::LOG_LEVEL_ERROR, '[MPC] ' . $text);
             }
         );
+        $this->cascade = $properties['cascade'] ?? null;
         $this->lmProps = array_merge($this->lexProps, [
             'useLexicons'              => $this->useLexicons,
             'translatableContentTypes' => array_map('trim', explode(',', $translatable)),
@@ -430,6 +436,7 @@ class FieldWriter
      *   'type' — пишем в конфиг ТИПА; 'copy' — сидируем секцию в РЕСУРС;
      *   ''     — code=inherit_choice (фронт спросит). global/type приходят разрешёнными.
      * Возврат: ['resource','level','configJson'] или ['error'=>result()] для раннего выхода.
+     * Признак $address['isolate'] добавляет 'copy' — секцию, которую ещё предстоит сохранить.
      */
     private function resolveConfigWriteTarget(array $address): array
     {
@@ -437,6 +444,12 @@ class FieldWriter
         $inherit = (string)($address['inherit'] ?? '');
         $rid     = (int)($address['resourceId'] ?? 0);
         $section = (string)($address['section'] ?? '');
+
+        if (!empty($address['isolate'])) {
+            // Внешняя запись: страницы, с которых секция наследуется, не меняются.
+            $copy = $this->isolation()->prepare($rid, $section);
+            return ['resource' => $copy->resource, 'level' => 'resource', 'configJson' => $copy->json, 'copy' => $copy];
+        }
 
         if ($level === 'resource') {
             $resource = $this->resolveLevelResource('resource', $rid);
@@ -569,6 +582,15 @@ class FieldWriter
         }
 
         $cfw = new ConfigFieldWriter();
+
+        if (isset($target['copy'])) {
+            // Копию сохраняем, только когда правка заведомо пройдёт: отказ не оставляет следов.
+            $try = $cfw->setValue($configJson, $address, $value);
+            if (!$try['success']) {
+                return $try;
+            }
+            $this->isolation()->save($target['copy'], (int)$resource->get('id'));
+        }
 
         $applied = $this->applyLexiconToConfigValue($cfw, $resource, $level, $configJson, $address, $value);
         if (isset($applied['result'])) {
@@ -882,6 +904,9 @@ class FieldWriter
         if (!$res['success']) {
             return $res;
         }
+        if (isset($target['copy'])) {
+            $this->isolation()->save($target['copy'], (int)$resource->get('id'));
+        }
         if (!method_exists($resource, 'setTVValue')) {
             return $this->result(false, 'setTVValue unavailable on resource');
         }
@@ -1021,6 +1046,34 @@ class FieldWriter
         $resource->setTVValue($this->configTvName, $json);
         $this->afterSave($resource, ['type' => 'config', 'level' => $level]);
         return $this->result(true, 'saved', ['level' => $level]);
+    }
+
+    /**
+     * Секция страницы в том виде, в каком её будет менять запись с признаком
+     * `isolate`, и страницы, с которых она берётся. Ничего не записывает.
+     *
+     * @return array{sources:int[],section:array}
+     * @throws Support\WriteRefused секции нет или её нельзя править на этой странице
+     */
+    public function inspectSection(int $rid, string $section): array
+    {
+        $copy = $this->isolation()->prepare($rid, $section);
+        return ['sources' => $copy->sources, 'section' => $copy->section];
+    }
+
+    private function isolation(): Support\SectionIsolation
+    {
+        return $this->isolationInstance ??= new Support\SectionIsolation(
+            $this->modx,
+            new LevelResolver($this->modx, $this->staticBlocksPageId),
+            $this->lexiconWriter(),
+            $this->lexProps + [
+                'staticBlocksPageId' => $this->staticBlocksPageId,
+                'commonConfigTvName' => $this->configTvName,
+                'useLexicons'        => $this->useLexicons,
+                'cascade'            => $this->cascade,
+            ]
+        );
     }
 
     private function lexiconWriter(): LexiconWriter
