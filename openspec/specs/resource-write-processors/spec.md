@@ -1,7 +1,10 @@
 # resource-write-processors Specification
 
 ## Purpose
-TBD - created by archiving change add-resource-write-processors. Update Purpose after archive.
+
+Запись текстов и строк таблиц секций статьи процессорами пакета — `resource/fieldsave` и `resource/rowop`:
+результат тот же, что у визуального редактора, но без браузера, с проверкой прав на ресурс и без правки
+страниц, от которых статья унаследовала секцию.
 
 ## Requirements
 
