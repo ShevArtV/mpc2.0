@@ -368,6 +368,38 @@ MPC 2.0
 Подробности, флаги и формат манифестов — в <em>core/components/migxpageconfigurator/console/README.md</em>.
 
 
+<strong>Запись в секции страницы процессорами</strong>
+
+Процессоры пакета <em>resource/fieldsave</em> и <em>resource/rowop</em> меняют секции одной страницы так же, как визуальный редактор, но только её саму: унаследованная от типа или статической страницы секция сначала копируется в страницу. Нужны право <em>save_document</em> и право сохранять эту страницу, а для унаследованной секции — ещё право читать страницу-источник. Любой отказ происходит до записи и говорит, что исправить.
+<pre><code>$path = ['processors_path' => MODX_CORE_PATH . 'components/migxpageconfigurator/processors/'];
+$modx->runProcessor('resource/fieldsave', ['id' => 50, 'section' => 'hero', 'fieldName' => 'title', 'value' => 'Привет'], $path);
+$modx->runProcessor('resource/rowop', ['id' => 50, 'section' => 'faq', 'parentField' => 'items', 'op' => 'add'], $path);</code></pre>
+
+<em>resource/fieldsave</em> — записать одно поле:
+<ul>
+    <li><em>id</em> — id страницы, целое число больше нуля; другие имена параметра не действуют</li>
+    <li><em>section</em> — имя секции</li>
+    <li><em>fieldName</em> — имя поля</li>
+    <li><em>value</em> — значение; для таблицы — список строк (массив или JSON). Перезапись таблицы целиком заменяет все её строки</li>
+    <li><em>parentField</em> и <em>idx</em> — таблица и номер строки с нуля, если поле лежит в строке; указываются вместе</li>
+    <li><em>path</em> — путь к строке вложенной таблицы вместо parentField и idx: <code>[{"field":"tabs","idx":0},{"field":"items","idx":2}]</code></li>
+</ul>
+<em>resource/rowop</em> — строки таблицы:
+<ul>
+    <li><em>id</em>, <em>section</em> — как выше; <em>parentField</em> — имя таблицы; <em>path</em> — путь к строке, внутри которой она лежит</li>
+    <li><em>op</em> = <code>add</code> — новая пустая строка в конец, её поля затем пишет fieldsave</li>
+    <li><em>op</em> = <code>delete</code> и <em>idx</em> — удалить строку. Единственная строка таблицы не удаляется, а очищается: по ней таблица помнит состав полей</li>
+    <li><em>op</em> = <code>move</code>, <em>fromIdx</em> и <em>toIdx</em> — переставить строку</li>
+</ul>
+Что учесть:
+<ul>
+    <li>язык и настройки берутся из контекста страницы, а не админки; пишется словарь только этого языка</li>
+    <li>скопированная секция становится собственной: правки типа и статической страницы в неё больше не приходят</li>
+    <li>служебные поля секции (<em>is_static</em>, <em>section_name</em>, <em>lexicon_prefix</em>, <em>file_name</em>, <em>MIGX_formname</em> и подобные) закрыты</li>
+    <li>в журнал визуального редактора эти правки не попадают, отменить их кнопкой редактора нельзя: исправляйте новой записью</li>
+</ul>
+
+
 <strong>Системные события</strong>
 
 <em>mpcOnGetSectionFieldsValues</em> — позволяет изменить получаемые из шаблона данные. Параметры:
