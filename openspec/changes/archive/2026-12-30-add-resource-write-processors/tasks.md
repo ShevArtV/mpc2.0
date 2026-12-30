@@ -15,6 +15,6 @@
 
 ## 3. Проверка и выпуск
 
-- [ ] 3.1 PHPUnit на PHP 7.4 и 8.3, PHPStan, Infection, impact-diff
-- [ ] 3.2 Стенд MODX 2: обновление с 2.6.20-pl, сверка с редактором, сохранение в админке
-- [ ] 3.3 changelog, readme, версия, архив change, сборка и выпуск
+- [x] 3.1 PHPUnit на PHP 7.4 и 8.3, PHPStan, Infection, impact-diff
+- [x] 3.2 Стенд MODX 2: обновление с 2.6.20-pl, сверка с редактором, сохранение в админке
+- [x] 3.3 changelog, readme, версия, архив change, сборка и выпуск
