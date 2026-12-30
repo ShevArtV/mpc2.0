@@ -162,11 +162,11 @@ class ResourceWriteDetailsTest extends ResourceWriteCase
         $this->assertCount($this->site->closed, $this->site->locks);
     }
 
-    /** Путь главнее пары parentField и idx: лишние параметры в адрес не попадают */
+    /** Адрес по пути: пары parentField и idx в нём нет */
     public function testAddressOfField(): void
     {
         $path = [['field' => 'rows', 'idx' => 0]];
-        $address = WriteAddress::field(50, ['section' => 'info', 'fieldName' => 'name', 'path' => $path, 'parentField' => 'rows', 'idx' => 1]);
+        $address = WriteAddress::field(50, ['section' => 'info', 'fieldName' => 'name', 'path' => $path]);
         ksort($address);
         $this->assertSame(['fieldName', 'path', 'resourceId', 'section', 'type'], array_values(array_intersect(array_keys($address), ['fieldName', 'path', 'resourceId', 'section', 'type', 'parentField', 'idx'])));
         $this->assertSame('field', $address['type']);

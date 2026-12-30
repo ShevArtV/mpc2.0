@@ -26,10 +26,13 @@ final class WriteAddress
     {
         $address = ['type' => 'field'] + self::base($rid, $sent);
         $address['fieldName'] = self::name($sent, 'fieldName');
+        $hasRow = self::given($sent['idx'] ?? null);
         if (isset($address['path'])) {
+            if ($hasRow || self::given($sent['parentField'] ?? null)) {
+                throw new WriteRefused('two_addresses');
+            }
             return $address;
         }
-        $hasRow = self::given($sent['idx'] ?? null);
         if (self::given($sent['parentField'] ?? null) !== $hasRow) {
             throw new WriteRefused('row_address');
         }

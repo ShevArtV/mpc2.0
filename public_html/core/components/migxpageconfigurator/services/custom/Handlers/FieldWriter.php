@@ -511,6 +511,13 @@ class FieldWriter
         $ident   = $writer->identifier((int)$resource->get('id'));
         $current = $cfw->getValue($configJson, $address)['data']['value'] ?? null;
 
+        // Запись процессором: ключа ещё нет — решает вывод в шаблоне, см. PageText.
+        if (!empty($address['isolate'])
+            && (!is_string($current) || !$writer->has($ident, $current) || $this->lexiconManager()->isExcluded($current))) {
+            $text = new Support\PageText($this->modx, $this->lexiconManager(), $writer, $ident);
+            return ['value' => $text->store($configJson, $address, $this->addressPath($address), $current, $value)];
+        }
+
         // Предикат exclude обязателен: медиа-ветка сама решает, заводить ли ключ,
         // и без него `mpc_exclude_lexicons_filename` на картинки не действует
         // (до 2.5.59-rc exclude читался только в shouldLexiconizeField ниже).
