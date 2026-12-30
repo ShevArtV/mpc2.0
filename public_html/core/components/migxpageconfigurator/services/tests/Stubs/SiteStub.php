@@ -46,8 +46,9 @@ class SiteStub extends ModxStub
         ];
         $this->context = $this->getContext('mgr');
         $this->user = new class {
+            public bool $session = true;
             public function get($name) { return null; }
-            public function isAuthenticated($context): bool { return true; }
+            public function isAuthenticated($context): bool { return $this->session; }
         };
         $this->cacheManager = new class($this) {
             private SiteStub $site;

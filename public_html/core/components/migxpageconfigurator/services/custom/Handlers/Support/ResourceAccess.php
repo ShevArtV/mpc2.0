@@ -16,10 +16,13 @@ class ResourceAccess
     private const VIEW    = ['view', 'load'];
 
     private \modX $modx;
+    private bool $needsSession;
 
-    public function __construct(\modX $modx)
+    /** @param bool $needsSession false — вызов возможен и без входа в админку (mxApi): решают права пользователя в ней */
+    public function __construct(\modX $modx, bool $needsSession = true)
     {
         $this->modx = $modx;
+        $this->needsSession = $needsSession;
     }
 
     public function canSave(int $rid): bool
@@ -35,7 +38,7 @@ class ResourceAccess
     /** @param string[] $manager политики в админке, достаточно любой; в контексте страницы — просмотр */
     private function check(int $rid, array $manager, string $permission): bool
     {
-        if (!$this->modx->user || !$this->modx->user->isAuthenticated(self::MANAGER)) {
+        if (!$this->modx->user || ($this->needsSession && !$this->modx->user->isAuthenticated(self::MANAGER))) {
             return false;
         }
         $context = $this->contextOf($rid);

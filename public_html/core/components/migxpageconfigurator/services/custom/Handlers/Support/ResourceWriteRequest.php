@@ -21,7 +21,7 @@ class ResourceWriteRequest
     public function __construct(\modX $modx, array $writerProperties = [])
     {
         $this->modx = $modx;
-        $this->access = new ResourceAccess($modx);
+        $this->access = new ResourceAccess($modx, false);
         $this->writerProperties = $writerProperties;
     }
 

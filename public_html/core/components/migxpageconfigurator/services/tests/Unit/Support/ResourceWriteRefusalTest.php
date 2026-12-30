@@ -34,6 +34,19 @@ class ResourceWriteRefusalTest extends ResourceWriteCase
         $this->assertRefused('access', fn() => $this->row());
     }
 
+    /** mxApi ставит пользователя без сессии админки: решают его права. */
+    public function testRightsDoNotNeedManagerSession(): void
+    {
+        $this->site->user->session = false;
+        $this->field();
+        $this->assertNotSame([], $this->site->config(50));
+        $this->site->permission = false;
+        $this->assertRefused('access', fn() => $this->field());
+        $this->site->permission = true;
+        $this->site->noSave = [50];
+        $this->assertRefused('access', fn() => $this->field());
+    }
+
     public function testSourceMustBeReadable(): void
     {
         $this->site->noRead = [2];
