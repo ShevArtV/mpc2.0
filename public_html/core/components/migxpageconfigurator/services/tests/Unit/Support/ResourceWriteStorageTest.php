@@ -87,12 +87,32 @@ class ResourceWriteStorageTest extends ResourceWriteCase
     public function testDictionaryClosedAfterTheCopy(): void
     {
         $this->prepareSite(false, true);
-        // Копия сохранена, затем каталог закрыли: слово записать уже нельзя.
-        $this->site->database = function (int $id, string $json, int $n): bool {
-            chmod($this->core . 'lexicon/ru', $n === 1 ? 0555 : 0755);
-            return true;
-        };
+        $this->closeAfterCopy(true);
         $this->assertRefused('storage', fn() => $this->send('field'));
+        $this->assertSame([], $this->site->saved);
+    }
+
+    public function testClosedDictionaryForAKnownKeyDropsTheCopy(): void
+    {
+        $this->prepareSite(false, true);
+        $this->closeAfterCopy(true);
+        $this->assertReason('failed', fn() => $this->field());
+        $this->assertGreaterThan(1, $this->site->writes, 'копия не убрана из базы');
+        $this->assertFileDoesNotExist($this->core . 'lexicon/ru/50.inc.php');
+        $this->assertFileDoesNotExist($this->core . 'lexicon/en/50.inc.php');
+        $this->assertSame([], $this->site->saved);
+    }
+
+    public function testDictionaryLeftBehindIsReported(): void
+    {
+        $this->prepareSite(false, true);
+        $this->closeAfterCopy(false);
+        try {
+            $this->assertReason('not_restored', fn() => $this->field());
+        } finally {
+            chmod($this->core . 'lexicon/ru', 0755);
+        }
+        $this->assertFileDoesNotExist($this->core . 'lexicon/en/50.inc.php', 'второй язык возвращается и тогда');
         $this->assertSame([], $this->site->saved);
     }
 
@@ -123,6 +143,15 @@ class ResourceWriteStorageTest extends ResourceWriteCase
     private function send(string $call): array
     {
         return $call === 'field' ? $this->field(['fieldName' => 'subtitle', 'value' => 'Подпись']) : $this->row();
+    }
+
+    /** Копия сохранена, затем каталог закрыли: слово записать уже нельзя. $reopen — к возврату он снова открыт. */
+    private function closeAfterCopy(bool $reopen): void
+    {
+        $this->site->database = function (int $id, string $json, int $n) use ($reopen): bool {
+            chmod($this->core . 'lexicon/ru', $n === 1 || !$reopen ? 0555 : 0755);
+            return true;
+        };
     }
 
     private function closed(callable $check): void
