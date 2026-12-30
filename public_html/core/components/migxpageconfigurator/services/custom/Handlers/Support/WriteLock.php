@@ -3,13 +3,13 @@
 namespace MpcServices\Handlers\Support;
 
 /**
- * Очередь на запись, общая с визуальным редактором: имя блокировки и ожидание те
- * же, что у MpcVEServices\Handlers\Support\WriteLock. Все секции страницы лежат в
- * одном поле, и без общей очереди две правки затирают друг друга.
+ * Очередь на запись, общая с визуальным редактором: имя блокировки то же, что
+ * у MpcVEServices\Handlers\Support\WriteLock. Все секции страницы лежат в одном поле, и
+ * без общей очереди две правки затирают друг друга. Сколько ждать — mpc_write_lock_wait.
  */
 class WriteLock
 {
-    private const WAIT_SECONDS = 10;
+    private const DEFAULT_WAIT = 10;
 
     private \modX $modx;
 
@@ -24,7 +24,7 @@ class WriteLock
         $name = 'mpcve_' . md5(
             (string)$this->modx->getOption('dbname') . '|' . (string)$this->modx->getOption('table_prefix')
         );
-        if (!$this->call('SELECT GET_LOCK(?, ' . self::WAIT_SECONDS . ')', $name)) {
+        if (!$this->call('SELECT GET_LOCK(?, ' . $this->wait() . ')', $name)) {
             throw new WriteRefused('busy');
         }
         try {
@@ -32,6 +32,13 @@ class WriteLock
         } finally {
             $this->call('SELECT RELEASE_LOCK(?)', $name);
         }
+    }
+
+    /** Секунды. Отрицательное число MySQL понимает как «ждать вечно», поэтому оно, как и не число, — 10. */
+    private function wait(): int
+    {
+        $wait = $this->modx->getOption('mpc_write_lock_wait', null, self::DEFAULT_WAIT);
+        return is_numeric($wait) && $wait >= 0 ? (int)$wait : self::DEFAULT_WAIT;
     }
 
     private function call(string $sql, string $name): bool

@@ -612,7 +612,7 @@ class FieldWriter
         if (!method_exists($resource, 'setTVValue')) {
             return $this->result(false, 'setTVValue unavailable on resource');
         }
-        $resource->setTVValue($this->configTvName, $res['data']['json']);
+        $this->storeConfig($resource, $address, $res['data']['json']);
 
         $this->afterSave($resource, [
             'type'      => 'field',
@@ -917,7 +917,7 @@ class FieldWriter
         if (!method_exists($resource, 'setTVValue')) {
             return $this->result(false, 'setTVValue unavailable on resource');
         }
-        $resource->setTVValue($this->configTvName, $res['data']['json']);
+        $this->storeConfig($resource, $address, $res['data']['json']);
 
         $this->afterSave($resource, [
             'type'        => 'row',
@@ -1066,6 +1066,26 @@ class FieldWriter
     {
         $copy = $this->isolation()->prepare($rid, $section);
         return ['sources' => $copy->sources, 'section' => $copy->section];
+    }
+
+    /**
+     * Запись процессором: сбой на любом шаге возвращает прежние mpc_config и словари.
+     *
+     * @param callable(FieldWriter): array $write
+     */
+    public function guarded(int $rid, callable $write): array
+    {
+        return $this->isolation()->storage()->guard($rid, fn(): array => $write($this));
+    }
+
+    /** Процессору отказ базы виден сразу, до события mpcOnFieldSave; редактор пишет как раньше. */
+    private function storeConfig($resource, array $address, string $json): void
+    {
+        if (empty($address['isolate'])) {
+            $resource->setTVValue($this->configTvName, $json);
+        } elseif (!$this->isolation()->storage()->put($resource, $json)) {
+            throw new Support\WriteRefused('storage');
+        }
     }
 
     private function isolation(): Support\SectionIsolation

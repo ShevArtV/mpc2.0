@@ -159,7 +159,8 @@ class ResourceWriteDetailsTest extends ResourceWriteCase
     {
         $this->field();
         $this->assertNotSame([], $this->site->locks);
-        $this->assertCount($this->site->closed, $this->site->locks);
+        $this->assertGreaterThan(0, $this->site->reads);
+        $this->assertSame($this->site->closed, count($this->site->locks) + $this->site->reads);
     }
 
     /** Адрес по пути: пары parentField и idx в нём нет */

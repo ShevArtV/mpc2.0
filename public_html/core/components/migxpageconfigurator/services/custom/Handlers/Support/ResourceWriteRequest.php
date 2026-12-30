@@ -85,7 +85,10 @@ class ResourceWriteRequest
                     throw new WriteRefused('source_access', ['id' => $source]);
                 }
             }
-            $result = $settings->run($context, fn(): array => $write($this->writer(), $ready['address']));
+            $result = $settings->run($context, fn(): array => $this->writer()->guarded(
+                $rid,
+                static fn(FieldWriter $writer): array => $write($writer, $ready['address'])
+            ));
             if (empty($result['success'])) {
                 throw new WriteRefused('failed', ['reason' => (string)($result['message'] ?? '')]);
             }
